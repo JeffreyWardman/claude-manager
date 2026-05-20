@@ -37,7 +37,7 @@ export const LAYOUT_ORDER: PaneLayout[] = [
  * - Session not in target group + target slot empty → add, remove from any source group
  * - Session not in target group + target slot occupied → do nothing
  */
-function dropSessionToSlot(
+export function dropToGroupSlot(
 	groups: PaneGroup[],
 	targetGroupId: string,
 	slotIdx: number,
@@ -45,6 +45,13 @@ function dropSessionToSlot(
 ): PaneGroup[] {
 	const targetGroup = groups.find((g) => g.id === targetGroupId);
 	if (!targetGroup) {
+		return groups;
+	}
+	// Guard against out-of-range indices from corrupt localStorage or buggy
+	// drag handlers — direct slot writes would extend the array with
+	// `undefined` holes that survive the `.filter(s !== null)` trailing
+	// cleanup and corrupt downstream consumers.
+	if (slotIdx < 0 || slotIdx >= targetGroup.slots.length) {
 		return groups;
 	}
 
@@ -82,9 +89,6 @@ function dropSessionToSlot(
 		.filter((g) => g.slots.some((s) => s !== null));
 }
 
-export const dropToSlot = dropSessionToSlot;
-export const dropToGroupSlot = dropSessionToSlot;
-
 /**
  * Unconditional swap of two slots within the active group (pane-header drag).
  */
@@ -96,6 +100,12 @@ export function swapSlots(
 ): PaneGroup[] {
 	return groups.map((g) => {
 		if (g.id !== activeGroupId) {
+			return g;
+		}
+		// Guard against out-of-range indices from corrupt localStorage or buggy
+		// drag handlers — otherwise the swap silently extends the array with
+		// `undefined` holes that break downstream `slots.some(...)` filters.
+		if (fromIdx < 0 || fromIdx >= g.slots.length || toIdx < 0 || toIdx >= g.slots.length) {
 			return g;
 		}
 		const slots = [...g.slots];
@@ -114,6 +124,26 @@ export function removeFromGroup(groups: PaneGroup[], sessionId: string): PaneGro
 			slots: g.slots.map((s) => (s === sessionId ? null : s)),
 		}))
 		.filter((g) => g.slots.some((s) => s !== null));
+}
+
+/**
+ * Null out any slot whose session id is not in `validIds`. Used to scrub
+ * archived/deleted sessions out of groups when the session list updates.
+ * Returns a referentially-equal result if no slot needed updating.
+ *
+ * Does NOT drop groups whose slots all end up null — a freshly-created empty
+ * group is a valid user state. Compacting is the job of `removeFromGroup` /
+ * `removeFromSlot`, which run in response to explicit user action.
+ */
+export function pruneUnknownSlots(groups: PaneGroup[], validIds: ReadonlySet<string>): PaneGroup[] {
+	const needsUpdate = groups.some((g) => g.slots.some((s) => s !== null && !validIds.has(s)));
+	if (!needsUpdate) {
+		return groups;
+	}
+	return groups.map((g) => ({
+		...g,
+		slots: g.slots.map((s) => (s && validIds.has(s) ? s : null)),
+	}));
 }
 
 /**
@@ -171,6 +201,10 @@ export function removeFromSlot(
 	return groups
 		.map((g) => {
 			if (g.id !== activeGroupId) {
+				return g;
+			}
+			// Same bounds guard as swapSlots/dropToGroupSlot.
+			if (slotIdx < 0 || slotIdx >= g.slots.length) {
 				return g;
 			}
 			const slots = [...g.slots];

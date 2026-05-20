@@ -10,6 +10,7 @@ import {
 	sessionDisplayName,
 } from "../utils";
 import { StatusDot } from "./StatusDot";
+import { TabStrip } from "./TabStrip";
 
 type PaletteTab = "actions" | "sessions";
 
@@ -103,19 +104,6 @@ export function CommandPalette({
 		}
 	};
 
-	const tabStyle = (active: boolean): React.CSSProperties => ({
-		background: "none",
-		border: "none",
-		cursor: "pointer",
-		fontSize: 11,
-		fontWeight: active ? 600 : 400,
-		color: active ? "var(--text-secondary)" : "var(--text-muted)",
-		padding: "4px 8px",
-		minHeight: 24,
-		letterSpacing: "0.04em",
-		fontFamily: "inherit",
-	});
-
 	return (
 		<div
 			role="dialog"
@@ -162,8 +150,6 @@ export function CommandPalette({
 				>
 					{/* Tab bar */}
 					<div
-						role="tablist"
-						aria-label="Palette mode"
 						style={{
 							display: "flex",
 							alignItems: "center",
@@ -171,29 +157,17 @@ export function CommandPalette({
 							gap: 0,
 						}}
 					>
-						<button
-							type="button"
-							role="tab"
-							tabIndex={-1}
-							aria-selected={tab === "actions"}
-							onClick={() => setTab("actions")}
-							style={tabStyle(tab === "actions")}
-						>
-							ACTIONS
-						</button>
-						<span style={{ color: "var(--text-very-muted)", fontSize: 10 }} aria-hidden="true">
-							|
-						</span>
-						<button
-							type="button"
-							role="tab"
-							tabIndex={-1}
-							aria-selected={tab === "sessions"}
-							onClick={() => setTab("sessions")}
-							style={tabStyle(tab === "sessions")}
-						>
-							SESSIONS
-						</button>
+						<TabStrip
+							variant="minimal"
+							ariaLabel="Palette mode"
+							containerStyle={{ display: "flex", alignItems: "center", gap: 0 }}
+							tabs={[
+								{ id: "actions" as PaletteTab, label: "ACTIONS" },
+								{ id: "sessions" as PaletteTab, label: "SESSIONS" },
+							]}
+							active={tab}
+							onSelect={setTab}
+						/>
 						<span
 							style={{
 								marginLeft: "auto",

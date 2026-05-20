@@ -7,6 +7,8 @@ interface SidebarGroup {
 }
 
 export type SortMode = "active" | "date" | "alpha";
+export type GroupMode = "status" | "location";
+export type StatusFilter = "all" | "active" | "offline";
 
 export function sortActiveFirst(sessions: ClaudeSession[]): ClaudeSession[] {
 	return [...sessions].sort((a, b) => {
@@ -42,6 +44,7 @@ export function sortSessions(sessions: ClaudeSession[], mode: SortMode): ClaudeS
 }
 
 export function projectLabel(cwd: string): string {
+	/* v8 ignore next 2 -- isWindows is set once at module load; only one branch runs per platform */
 	const sep = isWindows ? "\\" : "/";
 	const parts = cwd.replace(isWindows ? /\\+$/ : /\/+$/, "").split(sep);
 	if (parts.length >= 2) {
@@ -79,10 +82,11 @@ export function groupByLocation(
 	const map = new Map<string, ClaudeSession[]>();
 	for (const s of sessions) {
 		const key = projectLabel(s.cwd);
-		if (!map.has(key)) {
-			map.set(key, []);
+		const list = map.get(key) ?? [];
+		list.push(s);
+		if (list.length === 1) {
+			map.set(key, list);
 		}
-		map.get(key)!.push(s);
 	}
 	return Array.from(map.entries())
 		.map(([label, sess]) => ({ label, sessions: sortSessions(sess, sort) }))
@@ -230,4 +234,31 @@ export function sessionMatchesSearch(session: ClaudeSession, query: string): boo
 		containsMatch(session.session_id, query) ||
 		sessionMatchesFolder(session, query)
 	);
+}
+
+/**
+ * Match a newly-spawned PTY to a real Claude session by cwd:
+ * 1. Filter sessions to ones not present when the PTY was spawned.
+ * 2. Strict cwd-equality match wins.
+ * 3. Tilde fallback when the user typed `~/foo` — match on cwd tail, but ONLY
+ *    when exactly one new session ends with the tail (avoids `/a/foo` vs
+ *    `/b/foo` ambiguity).
+ */
+export function matchPendingSession(
+	cwd: string,
+	existingIds: ReadonlySet<string>,
+	sessions: ClaudeSession[],
+): ClaudeSession | undefined {
+	const newSessions = sessions.filter((s) => !existingIds.has(s.session_id));
+	const strict = newSessions.find((s) => s.cwd === cwd);
+	if (strict) {
+		return strict;
+	}
+	const tildeMatch = cwd === "~" || cwd.startsWith("~/") || cwd.startsWith("~\\");
+	if (!tildeMatch) {
+		return undefined;
+	}
+	const tail = cwd === "~" ? "" : cwd.slice(1).replace(/\\/g, "/");
+	const matches = newSessions.filter((s) => (tail === "" ? true : s.cwd.endsWith(tail)));
+	return matches.length === 1 ? matches[0] : undefined;
 }

@@ -18,6 +18,8 @@ export interface PaneGroup {
 	name: string;
 	layout: PaneLayout;
 	slots: (string | null)[];
+	colRatios?: number[];
+	rowRatios?: number[];
 }
 
 export interface ClaudeSession {
@@ -39,4 +41,16 @@ export interface Profile {
 	name: string;
 	path: string;
 	hidden: boolean;
+}
+
+/**
+ * Spawned-but-not-yet-discovered PTY. Tracked while `useNewSession` waits for
+ * the backend to write the JSONL so the temp id can be rekeyed to the real
+ * session UUID. Shared shape used by `App`, `useNewSession`,
+ * `usePendingRekey`, and `useReloadActiveSessions`.
+ */
+export interface PendingPty {
+	tmpId: string;
+	cwd: string;
+	existingIds: Set<string>;
 }

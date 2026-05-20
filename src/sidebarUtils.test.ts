@@ -4,6 +4,9 @@ import {
 	groupByLocation,
 	groupByStatus,
 	isSessionIgnored,
+	isSessionOlderThan,
+	isSessionStale,
+	matchPendingSession,
 	parseIgnorePatterns,
 	projectLabel,
 	sessionMatchesFolder,
@@ -177,6 +180,15 @@ describe("groupByStatus", () => {
 		const groups = groupByStatus(sessions);
 		expect(groups[0].sessions.map((s) => s.session_id)).toEqual(["b", "a"]);
 	});
+
+	it("accepts an explicit sort mode parameter", () => {
+		const sessions = [
+			makeSession({ session_id: "z", display_name: "Zeta", status: "active" }),
+			makeSession({ session_id: "a", display_name: "Alpha", status: "active" }),
+		];
+		const groups = groupByStatus(sessions, "alpha");
+		expect(groups[0].sessions.map((s) => s.session_id)).toEqual(["a", "z"]);
+	});
 });
 
 // ─── groupByLocation ────────────────────────────────────────────────────────
@@ -234,6 +246,15 @@ describe("groupByLocation", () => {
 		];
 		const groups = groupByLocation(sessions);
 		expect(groups.map((g) => g.label)).toEqual(["repos/alpha", "repos/zeta"]);
+	});
+
+	it("accepts an explicit sort mode parameter", () => {
+		const sessions = [
+			makeSession({ session_id: "z", display_name: "Zeta", cwd: "/repos/app" }),
+			makeSession({ session_id: "a", display_name: "Alpha", cwd: "/repos/app" }),
+		];
+		const groups = groupByLocation(sessions, "alpha");
+		expect(groups[0].sessions.map((s) => s.session_id)).toEqual(["a", "z"]);
 	});
 
 	it("active group order is maintained when session status changes", () => {
@@ -412,6 +433,12 @@ describe("parseIgnorePatterns", () => {
 		const { exclude } = parseIgnorePatterns("  tmp  \n  scratch  ");
 		expect(exclude).toEqual(["tmp", "scratch"]);
 	});
+
+	it("skips empty include pattern after bang strip", () => {
+		const { include, exclude } = parseIgnorePatterns("!  ");
+		expect(include).toEqual([]);
+		expect(exclude).toEqual([]);
+	});
 });
 
 // ─── isSessionIgnored ───────────────────────────────────────────────────────
@@ -504,6 +531,12 @@ describe("isSessionIgnored", () => {
 		expect(isSessionIgnored(s, patterns)).toBe(true);
 	});
 
+	it("glob ** trailing without slash also matches", () => {
+		const s = makeSession({ session_id: "a", cwd: "/Users/user/repos/deep" });
+		const patterns = parseIgnorePatterns("repos/**");
+		expect(isSessionIgnored(s, patterns)).toBe(true);
+	});
+
 	it("glob ? matches single character", () => {
 		const s1 = makeSession({ session_id: "a", cwd: "/Users/user/repos/app1" });
 		const s2 = makeSession({ session_id: "b", cwd: "/Users/user/repos/apps" });
@@ -526,6 +559,29 @@ describe("isSessionIgnored", () => {
 		const patterns = parseIgnorePatterns("*.env*\n!*.env.example");
 		expect(isSessionIgnored(s, patterns)).toBe(true);
 	});
+
+	it("matches keyword via cwd only (not name)", () => {
+		const s = makeSession({
+			session_id: "a",
+			display_name: "Custom Title",
+			project_name: "project",
+			cwd: "/Users/x/keyword-match/proj",
+		});
+		const patterns = parseIgnorePatterns("keyword-match");
+		expect(isSessionIgnored(s, patterns)).toBe(true);
+	});
+
+	it("matches keyword via cwdTilde only (not name, not raw cwd)", () => {
+		// `~` substring lives only in cwdTilde — name/cwd don't contain it
+		const s = makeSession({
+			session_id: "a",
+			display_name: "Custom",
+			project_name: "project",
+			cwd: "/Users/x/work",
+		});
+		const patterns = parseIgnorePatterns("~/work");
+		expect(isSessionIgnored(s, patterns)).toBe(true);
+	});
 });
 
 // ─── projectLabel edge cases ────────────────────────────────────────────────
@@ -537,6 +593,128 @@ describe("projectLabel edge cases", () => {
 
 	it("handles empty string", () => {
 		expect(projectLabel("")).toBe("");
+	});
+});
+
+// ─── isSessionStale ─────────────────────────────────────────────────────────
+
+describe("isSessionStale", () => {
+	const NOW = 1_000_000_000_000;
+	const ONE_DAY = 24 * 60 * 60 * 1000;
+
+	it("returns false for active sessions regardless of age", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "active",
+			last_modified: NOW - 10 * ONE_DAY,
+			message_count: 0,
+		});
+		expect(isSessionStale(s, 3, NOW)).toBe(false);
+	});
+
+	it("returns false when no timestamp available", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: 0,
+			started_at: 0,
+		});
+		expect(isSessionStale(s, 3, NOW)).toBe(false);
+	});
+
+	it("returns false within the one-day grace window", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: NOW - ONE_DAY / 2,
+			message_count: 0,
+		});
+		expect(isSessionStale(s, 3, NOW)).toBe(false);
+	});
+
+	it("returns true when older than one day and message_count below threshold", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: NOW - 2 * ONE_DAY,
+			message_count: 1,
+		});
+		expect(isSessionStale(s, 3, NOW)).toBe(true);
+	});
+
+	it("returns false when older than one day but message_count meets threshold", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: NOW - 2 * ONE_DAY,
+			message_count: 3,
+		});
+		expect(isSessionStale(s, 3, NOW)).toBe(false);
+	});
+
+	it("falls back to started_at when last_modified is 0", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: 0,
+			started_at: NOW - 2 * ONE_DAY,
+			message_count: 0,
+		});
+		expect(isSessionStale(s, 3, NOW)).toBe(true);
+	});
+});
+
+// ─── isSessionOlderThan ─────────────────────────────────────────────────────
+
+describe("isSessionOlderThan", () => {
+	const NOW = 1_000_000_000_000;
+	const ONE_DAY = 24 * 60 * 60 * 1000;
+
+	it("returns false for active sessions", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "active",
+			last_modified: NOW - 100 * ONE_DAY,
+		});
+		expect(isSessionOlderThan(s, 7, NOW)).toBe(false);
+	});
+
+	it("returns false when no timestamp available", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: 0,
+			started_at: 0,
+		});
+		expect(isSessionOlderThan(s, 7, NOW)).toBe(false);
+	});
+
+	it("returns false at the exact boundary", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: NOW - 7 * ONE_DAY,
+		});
+		expect(isSessionOlderThan(s, 7, NOW)).toBe(false);
+	});
+
+	it("returns true when older than the threshold", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: NOW - 8 * ONE_DAY,
+		});
+		expect(isSessionOlderThan(s, 7, NOW)).toBe(true);
+	});
+
+	it("uses started_at fallback", () => {
+		const s = makeSession({
+			session_id: "a",
+			status: "offline",
+			last_modified: 0,
+			started_at: NOW - 30 * ONE_DAY,
+		});
+		expect(isSessionOlderThan(s, 7, NOW)).toBe(true);
 	});
 });
 
@@ -571,5 +749,78 @@ describe("sessionMatchesFolder", () => {
 	it("matches case-insensitively", () => {
 		const s = makeSession({ session_id: "a", cwd: "/Users/dummy-user/Repos/Frontend" });
 		expect(sessionMatchesFolder(s, "repos/frontend")).toBe(true);
+	});
+});
+
+// ─── matchPendingSession ────────────────────────────────────────────────────
+
+describe("matchPendingSession", () => {
+	it("returns undefined when no new sessions appear", () => {
+		const existing = new Set(["a"]);
+		const sessions = [makeSession({ session_id: "a", cwd: "/x" })];
+		expect(matchPendingSession("/x", existing, sessions)).toBeUndefined();
+	});
+
+	it("matches on strict cwd equality among new sessions", () => {
+		const existing = new Set<string>();
+		const sessions = [
+			makeSession({ session_id: "a", cwd: "/x" }),
+			makeSession({ session_id: "b", cwd: "/y" }),
+		];
+		expect(matchPendingSession("/y", existing, sessions)?.session_id).toBe("b");
+	});
+
+	it("ignores existing sessions during strict match", () => {
+		const existing = new Set(["a"]);
+		const sessions = [
+			makeSession({ session_id: "a", cwd: "/x" }),
+			makeSession({ session_id: "b", cwd: "/x" }),
+		];
+		expect(matchPendingSession("/x", existing, sessions)?.session_id).toBe("b");
+	});
+
+	it("matches single tilde-tail when exactly one new session ends with tail", () => {
+		const existing = new Set<string>();
+		const sessions = [
+			makeSession({ session_id: "a", cwd: "/Users/me/foo" }),
+			makeSession({ session_id: "b", cwd: "/home/me/bar" }),
+		];
+		expect(matchPendingSession("~/foo", existing, sessions)?.session_id).toBe("a");
+	});
+
+	it("returns undefined on ambiguous tilde-tail match (multiple candidates)", () => {
+		const existing = new Set<string>();
+		const sessions = [
+			makeSession({ session_id: "a", cwd: "/Users/me/foo" }),
+			makeSession({ session_id: "b", cwd: "/other/foo" }),
+		];
+		expect(matchPendingSession("~/foo", existing, sessions)).toBeUndefined();
+	});
+
+	it("matches bare home (cwd === '~') when exactly one new session", () => {
+		const existing = new Set<string>();
+		const sessions = [makeSession({ session_id: "a", cwd: "/Users/me" })];
+		expect(matchPendingSession("~", existing, sessions)?.session_id).toBe("a");
+	});
+
+	it("returns undefined for bare home when multiple new sessions", () => {
+		const existing = new Set<string>();
+		const sessions = [
+			makeSession({ session_id: "a", cwd: "/Users/me" }),
+			makeSession({ session_id: "b", cwd: "/Users/other" }),
+		];
+		expect(matchPendingSession("~", existing, sessions)).toBeUndefined();
+	});
+
+	it("normalizes backslash tilde paths to forward slashes", () => {
+		const existing = new Set<string>();
+		const sessions = [makeSession({ session_id: "a", cwd: "C:/Users/me/proj" })];
+		expect(matchPendingSession("~\\proj", existing, sessions)?.session_id).toBe("a");
+	});
+
+	it("returns undefined when cwd is neither strict nor tilde-prefixed", () => {
+		const existing = new Set<string>();
+		const sessions = [makeSession({ session_id: "a", cwd: "/foo" })];
+		expect(matchPendingSession("/bar", existing, sessions)).toBeUndefined();
 	});
 });

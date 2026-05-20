@@ -8,6 +8,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { readString, StorageKeys, writeString } from "./storage";
 import { defaultTheme, type Theme, themes } from "./themes";
 
 interface ThemeContextValue {
@@ -26,7 +27,7 @@ const ThemeContext = createContext<ThemeContextValue>({
 	clearPreview: () => {},
 });
 
-export function applyTheme(t: Theme) {
+export function applyTheme(t: Theme): void {
 	const r = document.documentElement;
 	r.style.setProperty("--bg-sidebar", t.bg.sidebar);
 	r.style.setProperty("--bg-main", t.bg.main);
@@ -41,8 +42,8 @@ export function applyTheme(t: Theme) {
 	// Cache bg colors so the next window can paint immediately via the inline
 	// script in index.html, avoiding a flash of the Tauri window's background.
 	try {
-		localStorage.setItem("cm-bg-main", t.bg.main);
-		localStorage.setItem("cm-bg-sidebar", t.bg.sidebar);
+		writeString(StorageKeys.themeBgMain, t.bg.main);
+		writeString(StorageKeys.themeBgSidebar, t.bg.sidebar);
 	} catch {}
 }
 
@@ -65,14 +66,14 @@ function isValidTheme(v: unknown): v is Theme {
 		!!text &&
 		typeof text.primary === "string" &&
 		!!item &&
-		typeof item.selected === "string"
+		typeof item.selected === "string" &&
+		!!o.terminal &&
+		typeof o.terminal === "object"
 	);
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-	const [themeId, setThemeIdState] = useState(
-		() => localStorage.getItem("cm-theme") ?? defaultTheme.id,
-	);
+	const [themeId, setThemeIdState] = useState(() => readString(StorageKeys.theme, defaultTheme.id));
 	const [customThemes, setCustomThemes] = useState<Theme[]>([]);
 
 	useEffect(() => {
@@ -99,7 +100,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 	const setThemeId = (id: string) => {
 		setThemeIdState(id);
-		localStorage.setItem("cm-theme", id);
+		writeString(StorageKeys.theme, id);
 	};
 
 	const previewTheme = useCallback((t: Theme) => {

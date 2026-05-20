@@ -2,14 +2,37 @@ Perform a pedantic code audit using two independent reviewers, then collate find
 
 ## Process
 
-### Step 1: Linting
+### Step 1: Linting + tests + coverage
 
 Run in parallel:
-- `cd src-tauri && cargo fmt -- --check && cargo clippy`
+- `cd src-tauri && cargo fmt -- --check && cargo clippy && cargo test`
 - `bunx biome check`
 - `bunx vitest run --coverage`
 
 Fix any errors before proceeding. Record coverage numbers for the report.
+
+### Step 1b: Coverage thresholds
+
+**Goal: 95% lines / 95% statements / 95% functions / 95% branches on the
+whole `src/` tree.** Frontend thresholds are enforced by `vitest.config.ts`;
+backend by `cargo llvm-cov --fail-under-lines 95` (run via
+`bun run check:rust-coverage` once added).
+
+If vitest or cargo-llvm-cov exits with `ERROR: Coverage for
+[stmts|branches|funcs|lines] (X%) does not meet threshold` — add tests for
+the uncovered lines before continuing. Do NOT widen the `coverage.exclude`
+list to make thresholds pass — that hides the gap rather than closing it.
+
+Vitest's `include` currently lists only the tested pure-logic modules
+(`groupOps.ts`, `sidebarUtils.ts`, `utils.ts`, `themeUtils.ts`,
+`layouts.ts`). Every audit round should propose moving one more
+component/hook into this list, accompanied by the tests that bring it to
+95%. The end state is `include: ["src/**/*.{ts,tsx}"]` with everything
+covered.
+
+Backend pure functions live under `#[cfg(test)] mod tests` in each module
+and run via `cargo test`. Auditor A explicitly verifies every non-trivial
+pure Rust function has a test — see Step 2.
 
 ### Step 2: Two independent auditors (run in parallel as agents)
 
@@ -21,6 +44,11 @@ Read every `.rs` file in `src-tauri/src/` and every `.ts`/`.tsx` file in `src/`.
 - Resource leaks: unclosed handles, event listeners not cleaned up
 - Type safety: unsafe casts, assertions that could fail
 - Edge cases: empty arrays, missing keys, Unicode paths, concurrent access
+- **Test coverage gaps**: identify any pure function in Rust (utils.rs, sessions.rs,
+  pty_manager.rs, journal.rs, search.rs, commands.rs, profiles.rs, metadata.rs) that
+  lacks a `#[cfg(test)]` test for its non-trivial behavior. Flag missing tests as
+  findings with proposed test cases. Pure functions worth testing: parsers,
+  validators, formatters, anything with branches or loops.
 
 **Auditor B — Architecture & Design** (senior frontend architect, large-scale React):
 Read every `.rs` file in `src-tauri/src/` and every `.ts`/`.tsx` file in `src/`. Focus on:
@@ -30,6 +58,10 @@ Read every `.rs` file in `src-tauri/src/` and every `.ts`/`.tsx` file in `src/`.
 - Maintainability: functions too long, deeply nested logic
 - Dead code: unused exports, unreachable branches
 - Consistency: inconsistent patterns for similar operations
+- **Test coverage gaps**: identify any pure helper in `src/utils.ts`,
+  `src/sidebarUtils.ts`, `src/groupOps.ts` (or a new sibling module) that lacks a
+  `*.test.ts` next to it. Flag missing tests as findings with proposed test cases.
+  Pure logic in components/hooks that should be extracted for testability also counts.
 
 Both auditors report: exact file:line, severity (critical/high/medium/low), description, fix.
 
@@ -43,8 +75,9 @@ Cross-reference both reports. For each finding:
 
 ### Step 4: Fix and verify
 
-- Fix all confirmed issues
-- Run `bun run test` to verify nothing broke
+- Fix all confirmed issues, including missing tests for pure functions
+- Run `bun run check` — this enforces frontend coverage thresholds AND runs all
+  Rust tests. If coverage thresholds fail, add tests for the uncovered lines
 - Re-run linting to verify fixes compile
 - Append findings to `docs/audits/dev.md`
 

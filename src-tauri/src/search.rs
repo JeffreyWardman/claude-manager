@@ -1,11 +1,13 @@
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::journal;
+use serde::{Deserialize, Serialize};
+
+use crate::journal::{self, RawEntry};
+use crate::utils::{file_mtime_ms, is_valid_session_id, project_name_from_cwd};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct IndexEntry {
@@ -16,9 +18,16 @@ struct IndexEntry {
     text: String,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 struct IndexFile {
     entries: HashMap<String, IndexEntry>,
+}
+
+/// Borrowed serialization view — `IndexFile` itself owns the entries, but on
+/// save we don't want to clone the whole map just to serialize.
+#[derive(Serialize)]
+struct IndexFileRef<'a> {
+    entries: &'a HashMap<String, IndexEntry>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -35,38 +44,6 @@ pub struct SearchIndex {
     entries: HashMap<String, IndexEntry>,
     index_path: PathBuf,
     projects_dir: PathBuf,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawEntry {
-    #[serde(rename = "type")]
-    entry_type: Option<String>,
-    message: Option<RawMessage>,
-    cwd: Option<String>,
-    #[serde(rename = "isMeta")]
-    is_meta: Option<bool>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawMessage {
-    content: Option<serde_json::Value>,
-}
-
-fn project_name_from_cwd(cwd: &str) -> String {
-    PathBuf::from(cwd)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(cwd)
-        .to_string()
-}
-
-fn file_mtime_ms(path: &Path) -> i64 {
-    fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 /// Extract user+assistant text from a JSONL file. Returns concatenated text and
@@ -126,8 +103,8 @@ impl SearchIndex {
     }
 
     fn save(&self) {
-        let file = IndexFile {
-            entries: self.entries.clone(),
+        let file = IndexFileRef {
+            entries: &self.entries,
         };
         if let Ok(json) = serde_json::to_string(&file) {
             let _ = fs::write(&self.index_path, json);
@@ -158,7 +135,7 @@ impl SearchIndex {
                     .and_then(|s| s.to_str())
                     .unwrap_or("")
                     .to_string();
-                if session_id.len() != 36 {
+                if !is_valid_session_id(&session_id) {
                     continue;
                 }
                 seen.insert(session_id.clone());
@@ -190,31 +167,36 @@ impl SearchIndex {
     }
 
     pub fn search(&self, query: &str, limit: usize) -> Vec<SearchHit> {
-        let needle = query.to_lowercase();
-        if needle.is_empty() {
+        if query.is_empty() {
             return vec![];
         }
+        // Case-insensitive regex matches against the *original* text — byte
+        // offsets in the match align with `entry.text` directly, so the
+        // snippet window doesn't need a lowercase→original char-index dance.
+        // This also handles Unicode case-folding (e.g. `İ`→`i`) correctly.
+        let Ok(re) = regex::RegexBuilder::new(&regex::escape(query))
+            .case_insensitive(true)
+            .build()
+        else {
+            return vec![];
+        };
         let mut hits: Vec<SearchHit> = Vec::new();
         for (session_id, entry) in &self.entries {
-            let haystack = entry.text.to_lowercase();
             let mut count: u32 = 0;
-            let mut start = 0usize;
             let mut first_idx: Option<usize> = None;
-            while let Some(pos) = haystack[start..].find(&needle) {
-                let abs = start + pos;
+            for m in re.find_iter(&entry.text) {
                 if first_idx.is_none() {
-                    first_idx = Some(abs);
+                    first_idx = Some(m.start());
                 }
                 count += 1;
-                start = abs + needle.len().max(1);
-                if count >= 50 {
+                if count >= MAX_MATCHES_PER_ENTRY {
                     break;
                 }
             }
             if count == 0 {
                 continue;
             }
-            let snippet = build_snippet(&entry.text, first_idx.unwrap_or(0), needle.len());
+            let snippet = build_snippet(&entry.text, first_idx.unwrap_or(0), query.len());
             hits.push(SearchHit {
                 session_id: session_id.clone(),
                 project_name: entry.project_name.clone(),
@@ -224,29 +206,61 @@ impl SearchIndex {
                 last_modified: entry.last_modified,
             });
         }
-        hits.sort_by_key(|b| std::cmp::Reverse(b.last_modified));
+        hits.sort_by_key(|h| std::cmp::Reverse(h.last_modified));
         hits.truncate(limit);
         hits
     }
 }
 
+const MAX_MATCHES_PER_ENTRY: u32 = 50;
+const SNIPPET_WINDOW: usize = 60;
+
+/// Build a `…surrounding text…` snippet centred on the byte offset `match_idx`
+/// in `text`. Walks `char_indices` to find the character boundary at or after
+/// `match_idx`, then expands `SNIPPET_WINDOW` chars in each direction. Avoids
+/// allocating a full `Vec<char>` copy of the text.
 fn build_snippet(text: &str, match_idx: usize, match_len: usize) -> String {
-    const WINDOW: usize = 60;
-    // Operate on chars, not bytes, to avoid splitting UTF-8.
-    let chars: Vec<char> = text.chars().collect();
-    // match_idx is a byte index from a lowercased copy; fall back to char-aligned approximation.
-    let approx_char_idx = text
-        .char_indices()
-        .position(|(b, _)| b >= match_idx)
-        .unwrap_or(chars.len().saturating_sub(1));
-    let start = approx_char_idx.saturating_sub(WINDOW);
-    let end = (approx_char_idx + match_len + WINDOW).min(chars.len());
-    let mut snippet: String = chars[start..end].iter().collect();
-    snippet = snippet.replace('\n', " ").trim().to_string();
-    if start > 0 {
-        snippet = format!("…{}", snippet);
+    if text.is_empty() {
+        return String::new();
     }
-    if end < chars.len() {
+
+    // Find char index corresponding to byte index `match_idx`.
+    let mut approx_char_idx = 0usize;
+    let mut total_chars = 0usize;
+    for (char_idx, (byte_pos, _)) in text.char_indices().enumerate() {
+        total_chars = char_idx + 1;
+        if byte_pos >= match_idx && approx_char_idx == 0 && char_idx > 0 {
+            approx_char_idx = char_idx;
+        }
+    }
+    // Fall back: if match_idx is past the end (or text starts with the match),
+    // keep approx_char_idx = 0 (start of text).
+    if approx_char_idx == 0 && match_idx > 0 {
+        approx_char_idx = total_chars.saturating_sub(1);
+    }
+
+    let start_char = approx_char_idx.saturating_sub(SNIPPET_WINDOW);
+    let end_char = (approx_char_idx + match_len + SNIPPET_WINDOW).min(total_chars);
+
+    // Second pass: extract byte range [start_byte..end_byte) for the char range.
+    let mut start_byte = text.len();
+    let mut end_byte = text.len();
+    for (char_idx, (byte_pos, _)) in text.char_indices().enumerate() {
+        if char_idx == start_char {
+            start_byte = byte_pos;
+        }
+        if char_idx == end_char {
+            end_byte = byte_pos;
+            break;
+        }
+    }
+
+    let mut snippet = text[start_byte..end_byte].replace('\n', " ");
+    snippet = snippet.trim().to_string();
+    if start_char > 0 {
+        snippet = format!("…{snippet}");
+    }
+    if end_char < total_chars {
         snippet.push('…');
     }
     snippet
@@ -270,4 +284,333 @@ pub fn search_conversations(
         .or_insert_with(|| SearchIndex::load(Path::new(&config_dir)));
     index.refresh();
     index.search(query.trim(), limit.unwrap_or(50))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use tempfile::TempDir;
+
+    fn write_jsonl(dir: &Path, filename: &str, lines: &[serde_json::Value]) -> PathBuf {
+        fs::create_dir_all(dir).unwrap();
+        let path = dir.join(filename);
+        let mut f = fs::File::create(&path).unwrap();
+        for l in lines {
+            writeln!(f, "{}", l).unwrap();
+        }
+        path
+    }
+
+    #[test]
+    fn snippet_around_short_text() {
+        let text = "hello world this is searchable text";
+        let s = build_snippet(text, 6, 5);
+        assert!(s.contains("world"));
+    }
+
+    #[test]
+    fn snippet_truncates_with_ellipses_for_long_text() {
+        let prefix = "a".repeat(200);
+        let suffix = "z".repeat(200);
+        let text = format!("{} needle {}", prefix, suffix);
+        let s = build_snippet(&text, prefix.len() + 1, "needle".len());
+        assert!(s.starts_with("…"));
+        assert!(s.ends_with("…"));
+        assert!(s.contains("needle"));
+    }
+
+    #[test]
+    fn extract_searchable_text_strips_meta_and_non_user_assistant() {
+        let tmp = TempDir::new().unwrap();
+        let path = write_jsonl(
+            tmp.path(),
+            "x.jsonl",
+            &[
+                serde_json::json!({"type": "user", "cwd": "/c", "message": {"content": "hello"}}),
+                serde_json::json!({"type": "user", "isMeta": true, "message": {"content": "meta"}}),
+                serde_json::json!({"type": "tool_use", "message": {"content": "tool"}}),
+                serde_json::json!({"type": "assistant", "message": {"content": "world"}}),
+            ],
+        );
+        let (text, cwd) = extract_searchable_text(&path).unwrap();
+        assert!(text.contains("hello"));
+        assert!(text.contains("world"));
+        assert!(!text.contains("meta"));
+        assert!(!text.contains("tool"));
+        assert_eq!(cwd, "/c");
+    }
+
+    #[test]
+    fn extract_searchable_text_returns_none_for_missing_file() {
+        let tmp = TempDir::new().unwrap();
+        let result = extract_searchable_text(&tmp.path().join("missing.jsonl"));
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn search_index_load_creates_manager_dir() {
+        let tmp = TempDir::new().unwrap();
+        let _ = SearchIndex::load(tmp.path());
+        assert!(tmp.path().join("manager").exists());
+    }
+
+    #[test]
+    fn search_index_refresh_indexes_jsonl_files() {
+        let tmp = TempDir::new().unwrap();
+        let session_id = "12345678-1234-1234-1234-123456789012";
+        let projects_dir = tmp.path().join("projects").join("home-user-proj");
+        write_jsonl(
+            &projects_dir,
+            &format!("{}.jsonl", session_id),
+            &[serde_json::json!({
+                "type": "user",
+                "cwd": "/home/user/proj",
+                "message": {"content": "searchable needle haystack"},
+            })],
+        );
+
+        let mut index = SearchIndex::load(tmp.path());
+        index.refresh();
+        let hits = index.search("needle", 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].session_id, session_id);
+        assert!(hits[0].snippet.contains("needle"));
+        assert_eq!(hits[0].match_count, 1);
+    }
+
+    #[test]
+    fn search_index_refresh_drops_deleted_entries() {
+        let tmp = TempDir::new().unwrap();
+        let session_id = "12345678-1234-1234-1234-123456789012";
+        let projects_dir = tmp.path().join("projects").join("p");
+        let jsonl = write_jsonl(
+            &projects_dir,
+            &format!("{}.jsonl", session_id),
+            &[serde_json::json!({
+                "type": "user",
+                "cwd": "/p",
+                "message": {"content": "first"},
+            })],
+        );
+
+        let mut index = SearchIndex::load(tmp.path());
+        index.refresh();
+        assert_eq!(index.search("first", 10).len(), 1);
+
+        fs::remove_file(&jsonl).unwrap();
+        index.refresh();
+        assert_eq!(index.search("first", 10).len(), 0);
+    }
+
+    #[test]
+    fn search_index_ignores_non_uuid_filenames() {
+        let tmp = TempDir::new().unwrap();
+        let projects_dir = tmp.path().join("projects").join("p");
+        write_jsonl(
+            &projects_dir,
+            "not-a-uuid.jsonl",
+            &[serde_json::json!({"type": "user", "cwd": "/p", "message": {"content": "skip"}})],
+        );
+        let mut index = SearchIndex::load(tmp.path());
+        index.refresh();
+        assert!(index.search("skip", 10).is_empty());
+    }
+
+    #[test]
+    fn search_with_empty_query_returns_empty() {
+        let tmp = TempDir::new().unwrap();
+        let index = SearchIndex::load(tmp.path());
+        assert!(index.search("", 10).is_empty());
+    }
+
+    #[test]
+    fn search_results_sorted_by_recency() {
+        let tmp = TempDir::new().unwrap();
+        let sid_old = "11111111-1111-1111-1111-111111111111";
+        let sid_new = "22222222-2222-2222-2222-222222222222";
+        let projects_dir = tmp.path().join("projects").join("p");
+        write_jsonl(
+            &projects_dir,
+            &format!("{}.jsonl", sid_old),
+            &[serde_json::json!({"type": "user", "cwd": "/p", "message": {"content": "find"}})],
+        );
+        // Ensure mtime differs by sleeping a bit
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        write_jsonl(
+            &projects_dir,
+            &format!("{}.jsonl", sid_new),
+            &[serde_json::json!({"type": "user", "cwd": "/p", "message": {"content": "find"}})],
+        );
+        let mut index = SearchIndex::load(tmp.path());
+        index.refresh();
+        let hits = index.search("find", 10);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].session_id, sid_new);
+        assert_eq!(hits[1].session_id, sid_old);
+    }
+
+    #[test]
+    fn search_respects_limit() {
+        let tmp = TempDir::new().unwrap();
+        let projects_dir = tmp.path().join("projects").join("p");
+        for i in 0..3 {
+            let sid = format!("{:0>32}-aaaa", i);
+            // make sure id is 36 chars
+            let sid = format!("{}{}", &sid[..32], "-aaaa");
+            let sid = format!("{}{}", &sid[..32], "-aaaa")[..36].to_string();
+            let _ = sid;
+        }
+        // Easier: just create 3 valid UUIDs
+        let sids = [
+            "aaaaaaaa-1111-1111-1111-111111111111",
+            "bbbbbbbb-2222-2222-2222-222222222222",
+            "cccccccc-3333-3333-3333-333333333333",
+        ];
+        for sid in sids {
+            write_jsonl(
+                &projects_dir,
+                &format!("{}.jsonl", sid),
+                &[serde_json::json!({
+                    "type": "user",
+                    "cwd": "/p",
+                    "message": {"content": "common"},
+                })],
+            );
+        }
+        let mut index = SearchIndex::load(tmp.path());
+        index.refresh();
+        assert_eq!(index.search("common", 2).len(), 2);
+    }
+
+    #[test]
+    fn search_index_persists_across_load() {
+        let tmp = TempDir::new().unwrap();
+        let sid = "12345678-1234-1234-1234-123456789012";
+        let projects_dir = tmp.path().join("projects").join("p");
+        write_jsonl(
+            &projects_dir,
+            &format!("{}.jsonl", sid),
+            &[
+                serde_json::json!({"type": "user", "cwd": "/p", "message": {"content": "persisted"}}),
+            ],
+        );
+        let mut first = SearchIndex::load(tmp.path());
+        first.refresh();
+        assert_eq!(first.search("persisted", 10).len(), 1);
+
+        let second = SearchIndex::load(tmp.path());
+        assert_eq!(second.search("persisted", 10).len(), 1);
+    }
+
+    #[test]
+    fn refresh_skips_when_mtime_unchanged() {
+        let tmp = TempDir::new().unwrap();
+        let sid = "12345678-1234-1234-1234-123456789012";
+        let projects_dir = tmp.path().join("projects").join("p");
+        write_jsonl(
+            &projects_dir,
+            &format!("{}.jsonl", sid),
+            &[serde_json::json!({"type": "user", "cwd": "/p", "message": {"content": "first"}})],
+        );
+        let mut index = SearchIndex::load(tmp.path());
+        index.refresh();
+        // Refresh again without modification — entry stays
+        index.refresh();
+        assert_eq!(index.search("first", 10).len(), 1);
+    }
+
+    #[test]
+    fn search_index_load_with_invalid_json_returns_empty_entries() {
+        let tmp = TempDir::new().unwrap();
+        let manager_dir = tmp.path().join("manager");
+        fs::create_dir_all(&manager_dir).unwrap();
+        fs::write(manager_dir.join("search-index.json"), "not json").unwrap();
+        let index = SearchIndex::load(tmp.path());
+        assert!(index.search("anything", 10).is_empty());
+    }
+
+    #[test]
+    fn refresh_with_missing_projects_dir_no_op() {
+        let tmp = TempDir::new().unwrap();
+        let mut index = SearchIndex::load(tmp.path());
+        // No projects dir created — refresh should not crash
+        index.refresh();
+        assert!(index.search("x", 10).is_empty());
+    }
+
+    #[test]
+    fn snippet_at_start_of_text() {
+        let s = build_snippet("needle in the haystack", 0, 6);
+        assert!(s.starts_with("needle"));
+        assert!(!s.starts_with("…"));
+    }
+
+    #[test]
+    fn snippet_at_end_of_text() {
+        let text = format!("{} needle", "x".repeat(100));
+        let s = build_snippet(&text, text.len() - 6, 6);
+        assert!(s.ends_with("needle"));
+        assert!(s.starts_with("…"));
+    }
+
+    #[test]
+    fn snippet_replaces_newlines_with_spaces() {
+        let s = build_snippet("first\nsecond\nthird", 6, 6);
+        assert!(!s.contains('\n'));
+        assert!(s.contains("second"));
+    }
+
+    #[test]
+    fn extract_searchable_text_with_array_content() {
+        let tmp = TempDir::new().unwrap();
+        let path = write_jsonl(
+            tmp.path(),
+            "x.jsonl",
+            &[serde_json::json!({
+                "type": "user",
+                "cwd": "/c",
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "alpha"},
+                        {"type": "tool_use", "name": "x"},
+                        {"type": "text", "text": "beta"},
+                    ],
+                },
+            })],
+        );
+        let (text, _) = extract_searchable_text(&path).unwrap();
+        assert!(text.contains("alpha"));
+        assert!(text.contains("beta"));
+    }
+
+    #[test]
+    fn extract_searchable_text_skips_unparseable_lines() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("x.jsonl");
+        std::fs::write(
+            &path,
+            "not json\n{\"type\":\"user\",\"cwd\":\"/c\",\"message\":{\"content\":\"hi\"}}\n",
+        )
+        .unwrap();
+        let (text, cwd) = extract_searchable_text(&path).unwrap();
+        assert!(text.contains("hi"));
+        assert_eq!(cwd, "/c");
+    }
+
+    #[test]
+    fn extract_searchable_text_skips_entries_without_message() {
+        let tmp = TempDir::new().unwrap();
+        let path = write_jsonl(
+            tmp.path(),
+            "x.jsonl",
+            &[
+                serde_json::json!({"type": "user", "cwd": "/c"}),
+                serde_json::json!({"type": "user", "cwd": "/c", "message": {}}),
+                serde_json::json!({"type": "user", "cwd": "/c", "message": {"content": "ok"}}),
+            ],
+        );
+        let (text, _) = extract_searchable_text(&path).unwrap();
+        assert_eq!(text, "ok");
+    }
 }

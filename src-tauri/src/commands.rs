@@ -1,7 +1,9 @@
+use std::collections::HashSet;
+
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
 use crate::sessions::{get_all_sessions, ClaudeSession};
 use crate::utils::manager_config_dir;
-use std::collections::HashSet;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Window numbers are stable: each new window claims the lowest unused integer
 /// across currently-open windows. Number 1 is reserved for the original app
@@ -15,11 +17,35 @@ fn parse_window_number(label: &str) -> Option<usize> {
     n_str.parse::<usize>().ok()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_number_main_is_one() {
+        assert_eq!(parse_window_number("main"), Some(1));
+    }
+
+    #[test]
+    fn window_number_parses_indexed_label() {
+        assert_eq!(parse_window_number("main-2-1700000000000"), Some(2));
+        assert_eq!(parse_window_number("main-42-1700000000000"), Some(42));
+    }
+
+    #[test]
+    fn window_number_rejects_invalid_labels() {
+        assert_eq!(parse_window_number("other"), None);
+        assert_eq!(parse_window_number("main-x-y"), None);
+        assert_eq!(parse_window_number("main--123"), None);
+        assert_eq!(parse_window_number(""), None);
+    }
+}
+
 fn lowest_unused_window_number(app: &AppHandle) -> usize {
     let used: HashSet<usize> = app
         .webview_windows()
         .keys()
-        .filter_map(|label| parse_window_number(label))
+        .filter_map(|label| parse_window_number(label.as_str()))
         .collect();
     let mut n = 1;
     while used.contains(&n) {
@@ -52,20 +78,31 @@ pub fn get_sessions(config_dir: String, max_sessions: Option<usize>) -> Vec<Clau
 }
 
 #[tauri::command]
-pub fn get_platform() -> String {
-    std::env::consts::OS.to_string()
+pub fn get_platform() -> &'static str {
+    std::env::consts::OS
 }
 
 #[tauri::command]
 pub fn play_sound(path: String) {
     std::thread::spawn(move || {
+        // Canonicalize so paths starting with "-" can't be parsed as flags.
+        // If the file doesn't exist, fail silently.
+        let Ok(_safe_path) = std::fs::canonicalize(&path) else {
+            return;
+        };
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let safe_path = _safe_path;
         #[cfg(target_os = "macos")]
         {
-            let _ = std::process::Command::new("afplay").arg(&path).output();
+            let _ = std::process::Command::new("afplay")
+                .arg(&safe_path)
+                .output();
         }
         #[cfg(target_os = "linux")]
         {
-            let _ = std::process::Command::new("paplay").arg(&path).output();
+            let _ = std::process::Command::new("paplay")
+                .arg(&safe_path)
+                .output();
         }
         #[cfg(target_os = "windows")]
         {

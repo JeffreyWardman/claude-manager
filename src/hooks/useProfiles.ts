@@ -2,7 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import type { Profile } from "../types";
 
-export function useProfiles() {
+interface UseProfilesResult {
+	profiles: Profile[];
+	visibleProfiles: Profile[];
+	refresh: () => Promise<void>;
+	saveProfiles: (updated: Profile[]) => Promise<void>;
+}
+
+export function useProfiles(): UseProfilesResult {
 	const [profiles, setProfiles] = useState<Profile[]>([]);
 
 	const refresh = useCallback(async () => {

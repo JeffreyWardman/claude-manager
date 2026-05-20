@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	addToGroup,
 	dropToGroupSlot,
-	dropToSlot,
+	pruneUnknownSlots,
 	removeFromGroup,
 	removeFromSlot,
 	swapSlots,
@@ -21,76 +21,13 @@ function makeGroup(id: string, slotValues: (string | null)[], layout?: PaneLayou
 	return { id, name: id, layout: l, slots: slotValues };
 }
 
-// ─── dropToSlot ────────────────────────────────────────────────────────────
-
-describe("dropToSlot", () => {
-	it("adds an unassigned session to an empty slot in the active group", () => {
-		const groups = [makeGroup("A", [null, null])];
-		const result = dropToSlot(groups, "A", 0, "s1");
-		expect(slots(result[0])).toEqual(["s1", null]);
-	});
-
-	it("does nothing when the target slot is occupied and session is not in the group", () => {
-		const groups = [makeGroup("A", ["s2", null])];
-		const result = dropToSlot(groups, "A", 0, "s1");
-		expect(slots(result[0])).toEqual(["s2", null]);
-	});
-
-	it("moves a session within the active group to an empty slot (swap with null)", () => {
-		const groups = [makeGroup("A", ["s1", null])];
-		const result = dropToSlot(groups, "A", 1, "s1");
-		expect(slots(result[0])).toEqual([null, "s1"]);
-	});
-
-	it("swaps two occupied slots within the active group", () => {
-		const groups = [makeGroup("A", ["s1", "s2"])];
-		const result = dropToSlot(groups, "A", 0, "s2");
-		expect(slots(result[0])).toEqual(["s2", "s1"]);
-	});
-
-	it("swap within group does not remove session from other groups", () => {
-		const groups = [makeGroup("A", ["s1", "s2"]), makeGroup("B", ["s1", null])];
-		const result = dropToSlot(groups, "A", 0, "s2");
-		expect(slots(result[0])).toEqual(["s2", "s1"]);
-		expect(slots(result[1])).toEqual(["s1", null]);
-	});
-
-	it("adding new session leaves other groups with unrelated sessions untouched", () => {
-		const groups = [makeGroup("A", [null, null]), makeGroup("B", ["s2", null])];
-		const result = dropToSlot(groups, "A", 0, "s1");
-		expect(slots(result[0])).toEqual(["s1", null]);
-		expect(slots(result[1])).toEqual(["s2", null]);
-	});
-
-	it("moves session from another group to an empty slot, removing it from source", () => {
-		const groups = [makeGroup("A", ["s1", null]), makeGroup("B", [null, null])];
-		const result = dropToSlot(groups, "B", 0, "s1");
-		// Source group A had only s1; after removal its slots are all null so the group is pruned
-		expect(result.find((g) => g.id === "A")).toBeUndefined();
-		expect(slots(result.find((g) => g.id === "B")!)).toEqual(["s1", null]);
-	});
-
-	it("does nothing when dragging from another group to an occupied slot", () => {
-		const groups = [makeGroup("A", ["s1", null]), makeGroup("B", ["s2", null])];
-		const result = dropToSlot(groups, "B", 0, "s1");
-		expect(slots(result.find((g) => g.id === "A")!)).toEqual(["s1", null]);
-		expect(slots(result.find((g) => g.id === "B")!)).toEqual(["s2", null]);
-	});
-
-	it("returns groups unchanged when activeGroupId does not exist", () => {
-		const groups = [makeGroup("A", ["s1", null])];
-		const result = dropToSlot(groups, "nonexistent", 0, "s1");
-		expect(result).toEqual(groups);
-	});
-});
-
-// ─── dropToGroupSlot ───────────────────────────────────────────────────────
+// ─── dropToGroupSlot ────────────────────────────────────────────────────────────
 
 describe("dropToGroupSlot", () => {
-	it("adds an unassigned session to an empty group slot", () => {
+	it("adds an unassigned session to an empty slot in the active group", () => {
 		const groups = [makeGroup("A", [null, null])];
-		const result = dropToGroupSlot(groups, "A", 1, "s1");
-		expect(slots(result[0])).toEqual([null, "s1"]);
+		const result = dropToGroupSlot(groups, "A", 0, "s1");
+		expect(slots(result[0])).toEqual(["s1", null]);
 	});
 
 	it("does nothing when the target slot is occupied and session is not in the group", () => {
@@ -99,30 +36,51 @@ describe("dropToGroupSlot", () => {
 		expect(slots(result[0])).toEqual(["s2", null]);
 	});
 
-	it("moves session within the same group to an empty slot", () => {
+	it("moves a session within the active group to an empty slot (swap with null)", () => {
 		const groups = [makeGroup("A", ["s1", null])];
 		const result = dropToGroupSlot(groups, "A", 1, "s1");
 		expect(slots(result[0])).toEqual([null, "s1"]);
 	});
 
-	it("swaps two occupied slots within the same group", () => {
+	it("swaps two occupied slots within the active group", () => {
 		const groups = [makeGroup("A", ["s1", "s2"])];
 		const result = dropToGroupSlot(groups, "A", 0, "s2");
 		expect(slots(result[0])).toEqual(["s2", "s1"]);
 	});
 
-	it("moves session from group A to group B empty slot, removing from group A", () => {
-		const groups = [makeGroup("A", ["s1", "s2"]), makeGroup("B", [null, null])];
+	it("swap within group does not remove session from other groups", () => {
+		const groups = [makeGroup("A", ["s1", "s2"]), makeGroup("B", ["s1", null])];
+		const result = dropToGroupSlot(groups, "A", 0, "s2");
+		expect(slots(result[0])).toEqual(["s2", "s1"]);
+		expect(slots(result[1])).toEqual(["s1", null]);
+	});
+
+	it("adding new session leaves other groups with unrelated sessions untouched", () => {
+		const groups = [makeGroup("A", [null, null]), makeGroup("B", ["s2", null])];
+		const result = dropToGroupSlot(groups, "A", 0, "s1");
+		expect(slots(result[0])).toEqual(["s1", null]);
+		expect(slots(result[1])).toEqual(["s2", null]);
+	});
+
+	it("moves session from another group to an empty slot, removing it from source", () => {
+		const groups = [makeGroup("A", ["s1", null]), makeGroup("B", [null, null])];
 		const result = dropToGroupSlot(groups, "B", 0, "s1");
-		expect(slots(result.find((g) => g.id === "A")!)).toEqual([null, "s2"]);
+		// Source group A had only s1; after removal its slots are all null so the group is pruned
+		expect(result.find((g) => g.id === "A")).toBeUndefined();
 		expect(slots(result.find((g) => g.id === "B")!)).toEqual(["s1", null]);
 	});
 
-	it("does nothing when dragging from group A to occupied slot in group B", () => {
+	it("does nothing when dragging from another group to an occupied slot", () => {
 		const groups = [makeGroup("A", ["s1", null]), makeGroup("B", ["s2", null])];
 		const result = dropToGroupSlot(groups, "B", 0, "s1");
 		expect(slots(result.find((g) => g.id === "A")!)).toEqual(["s1", null]);
 		expect(slots(result.find((g) => g.id === "B")!)).toEqual(["s2", null]);
+	});
+
+	it("returns groups unchanged when activeGroupId does not exist", () => {
+		const groups = [makeGroup("A", ["s1", null])];
+		const result = dropToGroupSlot(groups, "nonexistent", 0, "s1");
+		expect(result).toEqual(groups);
 	});
 
 	it("removes session from all other groups when moving to a new group", () => {
@@ -138,12 +96,6 @@ describe("dropToGroupSlot", () => {
 		expect(result.find((g) => g.id === "A")).toBeUndefined();
 		expect(result.find((g) => g.id === "B")).toBeUndefined();
 		expect(slots(result.find((g) => g.id === "C")!)).toEqual(["s1", null]);
-	});
-
-	it("returns groups unchanged when groupId does not exist", () => {
-		const groups = [makeGroup("A", ["s1", null])];
-		const result = dropToGroupSlot(groups, "nonexistent", 0, "s1");
-		expect(result).toEqual(groups);
 	});
 });
 
@@ -171,6 +123,18 @@ describe("swapSlots", () => {
 	it("is a no-op when swapping a slot with itself", () => {
 		const groups = [makeGroup("A", ["s1", "s2"])];
 		const result = swapSlots(groups, "A", 1, 1);
+		expect(slots(result[0])).toEqual(["s1", "s2"]);
+	});
+
+	it("returns groups unchanged when fromIdx is out of range", () => {
+		const groups = [makeGroup("A", ["s1", "s2"])];
+		const result = swapSlots(groups, "A", 5, 0);
+		expect(slots(result[0])).toEqual(["s1", "s2"]);
+	});
+
+	it("returns groups unchanged when toIdx is out of range", () => {
+		const groups = [makeGroup("A", ["s1", "s2"])];
+		const result = swapSlots(groups, "A", 0, -1);
 		expect(slots(result[0])).toEqual(["s1", "s2"]);
 	});
 });
@@ -316,16 +280,16 @@ describe("group pruning", () => {
 		expect(slots(result[0])).toEqual([null, "s2"]);
 	});
 
-	it("dropToSlot prunes source group when cross-group move empties it", () => {
+	it("dropToGroupSlot prunes source group when cross-group move empties it", () => {
 		const groups = [makeGroup("A", ["s1", null]), makeGroup("B", [null, null])];
-		const result = dropToSlot(groups, "B", 0, "s1");
+		const result = dropToGroupSlot(groups, "B", 0, "s1");
 		expect(result.find((g) => g.id === "A")).toBeUndefined();
 		expect(result).toHaveLength(1);
 	});
 
-	it("dropToSlot does not prune source group with remaining sessions", () => {
+	it("dropToGroupSlot does not prune source group with remaining sessions", () => {
 		const groups = [makeGroup("A", ["s1", "s2"]), makeGroup("B", [null, null])];
-		const result = dropToSlot(groups, "B", 0, "s1");
+		const result = dropToGroupSlot(groups, "B", 0, "s1");
 		expect(result.find((g) => g.id === "A")).toBeDefined();
 		expect(slots(result.find((g) => g.id === "A")!)).toEqual([null, "s2"]);
 	});
@@ -334,28 +298,36 @@ describe("group pruning", () => {
 // ─── Edge cases: out-of-bounds and invalid indices ────────────────────────
 
 describe("out-of-bounds indices", () => {
-	it("swapSlots with out-of-bounds index creates sparse slots", () => {
+	it("swapSlots with out-of-bounds index returns groups unchanged", () => {
 		const groups = [makeGroup("A", ["s1", "s2"])];
 		const result = swapSlots(groups, "A", 0, 5);
-		// No bounds check — creates sparse array
-		expect(result[0].slots[0]).toBeUndefined();
-		expect(result[0].slots[5]).toBe("s1");
+		// Round 23: bounds-guarded to avoid sparse-array corruption from
+		// corrupt localStorage or buggy drag handlers.
+		expect(result[0].slots).toEqual(["s1", "s2"]);
 	});
 
-	it("removeFromSlot with out-of-bounds index creates sparse slots", () => {
+	it("removeFromSlot with out-of-bounds index returns groups unchanged", () => {
 		const groups = [makeGroup("A", ["s1", "s2"])];
 		const result = removeFromSlot(groups, "A", 10);
-		// splice-like behavior: slots[10] = null extends the array
-		expect(result[0].slots[0]).toBe("s1");
-		expect(result[0].slots[1]).toBe("s2");
-		expect(result[0].slots.length).toBeGreaterThan(2);
+		// Round 23: bounds-guarded to match swapSlots; no sparse-array corruption.
+		expect(result[0].slots).toEqual(["s1", "s2"]);
 	});
 
-	it("dropToSlot to out-of-bounds occupied slot is rejected (undefined !== null)", () => {
+	it("removeFromSlot with negative index returns groups unchanged", () => {
+		const groups = [makeGroup("A", ["s1", "s2"])];
+		const result = removeFromSlot(groups, "A", -1);
+		expect(result[0].slots).toEqual(["s1", "s2"]);
+	});
+
+	it("dropToGroupSlot to out-of-bounds slot returns groups unchanged", () => {
 		const groups = [makeGroup("A", ["s1", null])];
-		// slots[5] is undefined, not null, so the "target occupied" check triggers
-		const result = dropToSlot(groups, "A", 5, "s2");
-		// Session is not in group + slot is not null (undefined) = no-op
+		const result = dropToGroupSlot(groups, "A", 5, "s2");
+		expect(result).toEqual(groups);
+	});
+
+	it("dropToGroupSlot with negative index returns groups unchanged", () => {
+		const groups = [makeGroup("A", ["s1", null])];
+		const result = dropToGroupSlot(groups, "A", -1, "s2");
 		expect(result).toEqual(groups);
 	});
 });
@@ -381,5 +353,58 @@ describe("addToGroup layout expansion edge cases", () => {
 		// B expanded to 2x1 and now has s3 and s1
 		expect(result.find((g) => g.id === "B")!.layout).toBe("2x1");
 		expect(slots(result.find((g) => g.id === "B")!)).toEqual(["s3", "s1"]);
+	});
+});
+
+// ─── pruneUnknownSlots ─────────────────────────────────────────────────────
+
+describe("pruneUnknownSlots", () => {
+	it("returns same reference when every slot is valid", () => {
+		const groups = [makeGroup("A", ["s1", "s2"])];
+		const valid = new Set(["s1", "s2"]);
+		const result = pruneUnknownSlots(groups, valid);
+		expect(result).toBe(groups);
+	});
+
+	it("nulls out slots whose session id is not in the valid set", () => {
+		const groups = [makeGroup("A", ["s1", "gone"]), makeGroup("B", ["s2", null])];
+		const valid = new Set(["s1", "s2"]);
+		const result = pruneUnknownSlots(groups, valid);
+		expect(slots(result[0])).toEqual(["s1", null]);
+		expect(slots(result[1])).toEqual(["s2", null]);
+	});
+
+	it("preserves null slots and only touches unknown-id ones", () => {
+		const groups = [makeGroup("A", [null, "gone", "s1"], "2x2")];
+		const valid = new Set(["s1"]);
+		const result = pruneUnknownSlots(groups, valid);
+		expect(slots(result[0])).toEqual([null, null, "s1"]);
+	});
+
+	it("returns empty groups slice unchanged", () => {
+		const groups: PaneGroup[] = [];
+		const result = pruneUnknownSlots(groups, new Set());
+		expect(result).toBe(groups);
+	});
+
+	it("preserves groups even when every slot becomes null after pruning", () => {
+		// Round-25 fix: dropping groups whose slots all become null silently
+		// deleted user-created empty groups whenever any *other* session became
+		// invalid. Empty groups are valid user state; only explicit removal
+		// (removeFromGroup / removeFromSlot) should compact them.
+		const groups = [makeGroup("A", ["gone1", "gone2"]), makeGroup("B", ["s1", null])];
+		const valid = new Set(["s1"]);
+		const result = pruneUnknownSlots(groups, valid);
+		expect(result.find((g) => g.id === "A")).toBeDefined();
+		expect(slots(result.find((g) => g.id === "A")!)).toEqual([null, null]);
+		expect(slots(result.find((g) => g.id === "B")!)).toEqual(["s1", null]);
+	});
+
+	it("preserves a freshly-created empty group when a peer group has unknown ids", () => {
+		const groups = [makeGroup("empty", [null, null]), makeGroup("withStale", ["gone", null])];
+		const valid = new Set<string>();
+		const result = pruneUnknownSlots(groups, valid);
+		expect(result.find((g) => g.id === "empty")).toBeDefined();
+		expect(slots(result.find((g) => g.id === "empty")!)).toEqual([null, null]);
 	});
 });

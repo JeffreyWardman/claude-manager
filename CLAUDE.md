@@ -133,18 +133,26 @@ to avoid collision with Tailwind v4's `@property` fallback layer.
 
 ## Testing
 
-- `bun run test` — vitest, 100+ tests
-- Pure logic is unit tested (groupOps, sidebarUtils, activityState)
-- React components and Tauri IPC are not unit tested (integration-heavy, tested manually)
-- Add tests when adding new pure logic functions
+- `bun run test` — vitest, 260+ frontend tests
+- `bun run test:coverage` — same, enforcing 95% thresholds (stmts/funcs/lines/branches)
+  on the modules listed in `vitest.config.ts`'s `coverage.include`
+- `bun run test:rust` — cargo test, 130+ pure-Rust tests (parsers, validators,
+  formatters, json persistence, http hook server, search index)
+- Coverage target: **95% min** on all source. The `coverage.include` list is
+  the current tested surface — it should grow each round until it matches
+  `src/**/*.{ts,tsx}`. React components, hooks, and `App.tsx` still need
+  React Testing Library tests — tracked as follow-up work.
+- Add tests when adding new code — both `*.test.ts` next to TS sources and
+  `#[cfg(test)] mod tests` in each Rust module.
 
 ## Linting
 
-- `bun run check` — runs full CI pipeline: `tsc`, `biome check`, `vitest`, `cargo fmt --check`, `cargo clippy`
+- `bun run check` — runs full CI pipeline: `tsc`, `biome check`, `vitest --coverage`,
+  `cargo fmt --check`, `cargo clippy`, `cargo test`
 - `bun run fmt` — auto-format both frontend (biome) and backend (rustfmt)
 - `bun run clippy` — run clippy standalone
 - Frontend: `bunx biome check` (0 errors, 0 warnings)
-- Backend: `cargo fmt -- --check && cargo clippy -D warnings`
+- Backend: `cargo fmt -- --check && cargo clippy -D warnings && cargo test`
 - CI runs on all PRs and must pass before merge
 
 ## Documentation

@@ -22,7 +22,7 @@ function findDropTarget(x: number, y: number): Element | null {
 
 let insertLineEl: HTMLDivElement | null = null;
 
-function showInsertLine(target: HTMLElement, above: boolean) {
+function showInsertLine(target: HTMLElement, above: boolean): void {
 	if (!insertLineEl) {
 		insertLineEl = document.createElement("div");
 		insertLineEl.style.cssText =
@@ -36,7 +36,7 @@ function showInsertLine(target: HTMLElement, above: boolean) {
 	insertLineEl.style.width = "";
 }
 
-function removeInsertLine() {
+function removeInsertLine(): void {
 	insertLineEl?.remove();
 	insertLineEl = null;
 }
@@ -45,7 +45,24 @@ function findDragSource(el: Element | null): Element | null {
 	return el?.closest("[data-drag]") ?? null;
 }
 
-export function useDragDrop(handlers: DragDropHandlers) {
+/**
+ * Read a required attribute from a drag/drop element. Throws when missing —
+ * by contract these attributes are always set on `[data-drag]` / `[data-drop]`
+ * elements, so an absent attribute is a programmer error worth surfacing.
+ */
+function requiredAttr(el: Element, name: string): string {
+	const v = el.getAttribute(name);
+	if (v === null) {
+		throw new Error(`drag/drop element missing required attribute: ${name}`);
+	}
+	return v;
+}
+
+function requiredIntAttr(el: Element, name: string): number {
+	return Number.parseInt(requiredAttr(el, name), 10);
+}
+
+export function useDragDrop(handlers: DragDropHandlers): { isDragging: boolean } {
 	const startPos = useRef<{ x: number; y: number } | null>(null);
 	const isDraggingRef = useRef(false);
 	const [isDragging, setIsDragging] = useState(false);
@@ -59,13 +76,28 @@ export function useDragDrop(handlers: DragDropHandlers) {
 		// No pointerdown listener — clicks are completely unaffected.
 		// Drag detection starts in pointermove when button is held.
 
+		function fullCleanup() {
+			lastTarget.current?.classList.remove("drag-over");
+			lastTarget.current = null;
+			removeInsertLine();
+			ghostRef.current?.remove();
+			ghostRef.current = null;
+			isDraggingRef.current = false;
+			startPos.current = null;
+			setIsDragging(false);
+			document.body.style.userSelect = "";
+			document.body.style.webkitUserSelect = "";
+			document.body.classList.remove("dragging");
+			clearDragPayload();
+		}
+
 		function onPointerMove(e: PointerEvent) {
 			// Only track when primary button is held
 			if (!(e.buttons & 1)) {
-				if (startPos.current) {
-					// Button released without pointerup (edge case) — cleanup
-					startPos.current = null;
-					clearDragPayload();
+				if (startPos.current || isDraggingRef.current) {
+					// pointerup was missed (released off-window, popup stole event) —
+					// run the same cleanup the drop path uses to avoid stuck ghost/class state.
+					fullCleanup();
 				}
 				return;
 			}
@@ -83,24 +115,23 @@ export function useDragDrop(handlers: DragDropHandlers) {
 					return;
 				}
 
-				const dragType = source.getAttribute("data-drag")!;
-				const label = source.getAttribute("data-drag-label") || "";
-				labelRef.current = label;
+				const dragType = requiredAttr(source, "data-drag");
+				labelRef.current = source.getAttribute("data-drag-label") ?? "";
 
 				if (dragType === "session") {
 					setDragPayload({
 						type: "session",
-						sessionId: source.getAttribute("data-drag-id")!,
+						sessionId: requiredAttr(source, "data-drag-id"),
 					});
 				} else if (dragType === "pane") {
 					setDragPayload({
 						type: "pane",
-						paneIdx: parseInt(source.getAttribute("data-drag-idx")!, 10),
+						paneIdx: requiredIntAttr(source, "data-drag-idx"),
 					});
 				} else if (dragType === "group") {
 					setDragPayload({
 						type: "group",
-						groupId: source.getAttribute("data-drag-id")!,
+						groupId: requiredAttr(source, "data-drag-id"),
 					});
 				} else {
 					return;
@@ -191,12 +222,12 @@ export function useDragDrop(handlers: DragDropHandlers) {
 			const handlers = handlersRef.current;
 
 			if (dropType === "group-slot" && payload.type === "session") {
-				const groupId = target.getAttribute("data-group-id")!;
-				const slotIdx = parseInt(target.getAttribute("data-slot-idx")!, 10);
+				const groupId = requiredAttr(target, "data-group-id");
+				const slotIdx = requiredIntAttr(target, "data-slot-idx");
 				handlers.onDropToGroupSlot(groupId, slotIdx, payload.sessionId);
 				handlers.onActivateGroupAtSlot(groupId, slotIdx);
 			} else if (dropType === "group-header" && payload.type === "session") {
-				const groupId = target.getAttribute("data-group-id")!;
+				const groupId = requiredAttr(target, "data-group-id");
 				handlers.onAddToGroup(groupId, payload.sessionId);
 				handlers.onActivateGroupAtSlot(groupId, 0);
 			} else if (dropType === "new-group" && payload.type === "session") {
@@ -204,17 +235,19 @@ export function useDragDrop(handlers: DragDropHandlers) {
 			} else if (dropType === "ungroup" && payload.type === "session") {
 				handlers.onRemoveFromGroup(payload.sessionId);
 			} else if (dropType === "session" && payload.type === "session") {
-				handlers.onRemoveFromGroup(payload.sessionId);
+				const targetSessionId = requiredAttr(target, "data-session-id");
+				if (targetSessionId !== payload.sessionId) {
+					handlers.onCreateGroupFromSessions(payload.sessionId, targetSessionId);
+				}
 			} else if (dropType === "grid-slot" && payload.type === "session") {
-				const gridIdx = parseInt(target.getAttribute("data-grid-idx")!, 10);
-				handlers.onDropToGridSlot(gridIdx, payload.sessionId);
+				handlers.onDropToGridSlot(requiredIntAttr(target, "data-grid-idx"), payload.sessionId);
 			} else if (dropType === "grid-slot" && payload.type === "pane") {
-				const gridIdx = parseInt(target.getAttribute("data-grid-idx")!, 10);
+				const gridIdx = requiredIntAttr(target, "data-grid-idx");
 				if (gridIdx !== payload.paneIdx) {
 					handlers.onSwapGridSlots(payload.paneIdx, gridIdx);
 				}
 			} else if (dropType === "group-header" && payload.type === "group") {
-				const targetGroupId = target.getAttribute("data-group-id")!;
+				const targetGroupId = requiredAttr(target, "data-group-id");
 				if (targetGroupId !== payload.groupId) {
 					const rect = target.getBoundingClientRect();
 					const above = e.clientY < rect.top + rect.height / 2;

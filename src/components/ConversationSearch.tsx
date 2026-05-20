@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { modalBackdropStyle, noAutocorrect } from "../utils";
 
 interface SearchHit {
 	session_id: string;
@@ -38,6 +39,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 			return;
 		}
 		setLoading(true);
+		let cancelled = false;
 		const timer = setTimeout(async () => {
 			try {
 				const hits = await invoke<SearchHit[]>("search_conversations", {
@@ -45,15 +47,25 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 					query: query.trim(),
 					limit: 50,
 				});
+				if (cancelled) {
+					return;
+				}
 				setResults(hits);
 				setActiveIdx(0);
 			} catch {
-				setResults([]);
+				if (!cancelled) {
+					setResults([]);
+				}
 			} finally {
-				setLoading(false);
+				if (!cancelled) {
+					setLoading(false);
+				}
 			}
 		}, 250);
-		return () => clearTimeout(timer);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
 	}, [query, configDir]);
 
 	const onKeyDown = (e: React.KeyboardEvent) => {
@@ -102,19 +114,10 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 	};
 
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click only
+		// biome-ignore lint/a11y/noStaticElementInteractions: backdrop click only
 		<div
 			role="presentation"
-			style={{
-				position: "fixed",
-				inset: 0,
-				background: "rgba(0,0,0,0.5)",
-				display: "flex",
-				alignItems: "flex-start",
-				justifyContent: "center",
-				paddingTop: "12vh",
-				zIndex: 1000,
-			}}
+			style={{ ...modalBackdropStyle, paddingTop: "12vh", backdropFilter: undefined }}
 			onClick={onClose}
 		>
 			<div
@@ -150,9 +153,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder="Search conversation contents…"
 						aria-label="Search conversations"
-						autoCorrect="off"
-						autoCapitalize="off"
-						spellCheck={false}
+						{...noAutocorrect}
 						style={{
 							width: "100%",
 							background: "var(--bg-main)",
@@ -174,8 +175,8 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 								fontSize: 11,
 							}}
 						>
-							Type at least 2 characters to search across all sessions, including
-							archived and filtered ones.
+							Type at least 2 characters to search across all sessions, including archived and
+							filtered ones.
 						</div>
 					) : loading ? (
 						<div
@@ -202,6 +203,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 							{results.map((hit, idx) => {
 								const active = idx === activeIdx;
 								return (
+									// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled at listbox level via Enter
 									<div
 										key={hit.session_id}
 										role="option"

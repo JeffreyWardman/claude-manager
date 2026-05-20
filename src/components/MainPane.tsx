@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { ActivityState } from "../hooks/usePtyActivity";
+import { readString, StorageKeys } from "../storage";
 import type { ClaudeSession } from "../types";
 import { defaultShell, formatCwd, sessionDisplayName } from "../utils";
 import { StatusDot } from "./StatusDot";
+import { TabStrip } from "./TabStrip";
 import { TerminalPane } from "./TerminalPane";
 
 interface Props {
@@ -56,19 +58,6 @@ export function MainPane({
 	}
 
 	const shellId = `${session.session_id}-shell`;
-
-	const tabStyle = (active: boolean) => ({
-		background: "none",
-		border: "none",
-		cursor: "pointer",
-		fontSize: 11,
-		fontWeight: active ? 500 : 400,
-		color: active ? "var(--text-secondary)" : "var(--text-muted)",
-		padding: "4px 8px",
-		minHeight: 24,
-		letterSpacing: "0.04em",
-		transition: "color 0.1s",
-	});
 
 	const showClaude = view === "claude" || view === "split";
 	const showShell = view === "terminal" || view === "split";
@@ -153,66 +142,27 @@ export function MainPane({
 				</div>
 
 				{/* View tabs */}
-				<div
-					role="tablist"
-					aria-label="View mode"
-					style={{
+				<TabStrip
+					variant="minimal"
+					ariaLabel="View mode"
+					containerStyle={{
 						marginLeft: "auto",
 						display: "flex",
 						alignItems: "center",
 						gap: 4,
 					}}
-				>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={view === "claude"}
-						style={tabStyle(view === "claude")}
-						onClick={() => setView("claude")}
-						onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-secondary)")}
-						onMouseLeave={(e) =>
-							(e.currentTarget.style.color =
-								view === "claude" ? "var(--text-secondary)" : "var(--text-muted)")
-						}
-					>
-						CLAUDE
-					</button>
-					<span aria-hidden="true" style={{ color: "var(--text-very-muted)", fontSize: 10 }}>
-						|
-					</span>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={view === "terminal"}
-						style={tabStyle(view === "terminal")}
-						onClick={() => setView("terminal")}
-						onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-secondary)")}
-						onMouseLeave={(e) =>
-							(e.currentTarget.style.color =
-								view === "terminal" ? "var(--text-secondary)" : "var(--text-muted)")
-						}
-					>
-						TERMINAL
-					</button>
-					<span aria-hidden="true" style={{ color: "var(--text-very-muted)", fontSize: 10 }}>
-						|
-					</span>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={view === "split"}
-						aria-label="Split view"
-						style={{ ...tabStyle(view === "split"), fontSize: 16, minWidth: 24 }}
-						onClick={() => setView((v) => (v === "split" ? "claude" : "split"))}
-						title="Split view"
-						onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-secondary)")}
-						onMouseLeave={(e) =>
-							(e.currentTarget.style.color =
-								view === "split" ? "var(--text-secondary)" : "var(--text-muted)")
-						}
-					>
-						⧉
-					</button>
+					tabs={[
+						{ id: "claude" as View, label: "CLAUDE" },
+						{ id: "terminal" as View, label: "TERMINAL" },
+						{ id: "split" as View, label: "⧉", ariaLabel: "Split view" },
+					]}
+					active={view}
+					onSelect={(next) => {
+						// Split toggles back to claude when re-selected.
+						setView((v) => (next === "split" && v === "split" ? "claude" : next));
+					}}
+				/>
+				<div style={{ display: "flex", alignItems: "center" }}>
 					{onGridClose && (
 						<button
 							type="button"
@@ -277,7 +227,7 @@ export function MainPane({
 						<TerminalPane
 							ptyId={shellId}
 							cwd={session.cwd}
-							cmd={localStorage.getItem("default-shell") || defaultShell()}
+							cmd={readString(StorageKeys.defaultShell, "") || defaultShell()}
 							configDir={configDir}
 						/>
 					</div>

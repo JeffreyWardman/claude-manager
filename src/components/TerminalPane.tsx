@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
+import { readBool, StorageKeys } from "../storage";
 import { useTheme } from "../ThemeContext";
 import "@xterm/xterm/css/xterm.css";
 
@@ -17,7 +18,9 @@ interface Props {
 function b64ToBytes(b64: string): Uint8Array {
 	const binary = atob(b64);
 	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	for (let i = 0; i < binary.length; i++) {
+		bytes[i] = binary.charCodeAt(i);
+	}
 	return bytes;
 }
 
@@ -33,7 +36,7 @@ export function TerminalPane({ ptyId, cwd, cmd, configDir }: Props) {
 		}
 	}, [theme]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: configDir excluded by design — profile switch unmounts/remounts component
+	// biome-ignore lint/correctness/useExhaustiveDependencies: theme.terminal & configDir handled separately — including them would destroy the terminal on every theme switch / profile change
 	useEffect(() => {
 		const container = containerRef.current;
 		if (!container) {
@@ -64,11 +67,22 @@ export function TerminalPane({ ptyId, cwd, cmd, configDir }: Props) {
 		term.loadAddon(webLinksAddon);
 		term.open(container);
 
+		// Declared before listen() so the registered callbacks can early-out if
+		// the component unmounts before `unlistenDataPromise.then(fn => fn())`
+		// completes — writing to a disposed terminal throws.
+		let cancelled = false;
+
 		const unlistenDataPromise = listen<string>(`pty-data-${ptyId}`, (e) => {
+			if (cancelled) {
+				return;
+			}
 			term.write(b64ToBytes(e.payload));
 		});
 
 		const unlistenExitPromise = listen<void>(`pty-exit-${ptyId}`, () => {
+			if (cancelled) {
+				return;
+			}
 			term.writeln("\r\n\x1b[2m[process exited]\x1b[0m");
 		});
 
@@ -88,20 +102,28 @@ export function TerminalPane({ ptyId, cwd, cmd, configDir }: Props) {
 		observer.observe(container);
 
 		requestAnimationFrame(async () => {
+			if (cancelled) {
+				return;
+			}
 			fitAddon.fit();
 			const { rows, cols } = term;
 
 			const scrollback = await invoke<string | null>("pty_get_scrollback", {
 				id: ptyId,
 			});
-			const currentSkipPermissions = localStorage.getItem("skip-permissions") === "true";
+			if (cancelled) {
+				return;
+			}
+			const currentSkipPermissions = readBool(StorageKeys.skipPermissions, false);
 			let needsSpawn = scrollback === null;
 			if (scrollback !== null && !cmd) {
 				const ptySkip = await invoke<boolean | null>("pty_skip_permissions", {
 					id: ptyId,
 				});
+				if (cancelled) {
+					return;
+				}
 				if (ptySkip !== null && ptySkip !== currentSkipPermissions) {
-					await invoke("pty_kill", { id: ptyId }).catch(() => {});
 					term.clear();
 					needsSpawn = true;
 				}
@@ -122,20 +144,30 @@ export function TerminalPane({ ptyId, cwd, cmd, configDir }: Props) {
 					skipPermissions: currentSkipPermissions,
 					configDir: configDir ?? null,
 				}).catch((err: unknown) => {
+					if (cancelled) {
+						return;
+					}
 					term.writeln(`\r\n\x1b[31mFailed to start terminal: ${err}\x1b[0m`);
 				});
 			}
 		});
 
 		return () => {
+			cancelled = true;
 			termRef.current = null;
-			unlistenDataPromise.then((fn) => fn());
-			unlistenExitPromise.then((fn) => fn());
+			unlistenDataPromise.then((fn) => fn()).catch(() => {});
+			unlistenExitPromise.then((fn) => fn()).catch(() => {});
 			inputDisposable.dispose();
 			observer.disconnect();
 			term.dispose();
+			// `cmd`-bearing panes are scratch shells (e.g., the split-view terminal).
+			// They should die when toggled off; claude PTYs (no cmd) persist so the
+			// session can be resumed later.
+			if (cmd) {
+				invoke("pty_kill", { id: ptyId }).catch(() => {});
+			}
 		};
-	}, [ptyId, cwd, theme.terminal, cmd]);
+	}, [ptyId, cwd, cmd]);
 
 	return <div ref={containerRef} style={{ width: "100%", height: "100%" }} />;
 }
