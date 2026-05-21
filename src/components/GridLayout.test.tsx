@@ -207,6 +207,101 @@ describe("GridLayout - dividers", () => {
 		const next = updater({ id: "g1", name: "", layout: "2x2", slots: [], rowRatios: [3, 1] });
 		expect(next.rowRatios).toEqual([1, 1]);
 	});
+
+	test("separator is keyboard-focusable (tabIndex=0)", () => {
+		render(<GridLayout {...defaultProps()} />);
+		const seps = screen.getAllByRole("separator");
+		for (const s of seps) {
+			expect(s.getAttribute("tabIndex")).toBe("0");
+		}
+	});
+
+	test("ArrowRight on column separator nudges ratios via onUpdateGroup", () => {
+		const onUpdateGroup = vi.fn();
+		render(<GridLayout {...defaultProps()} onUpdateGroup={onUpdateGroup} />);
+		const colSep = screen
+			.getAllByRole("separator")
+			.find((s) => s.getAttribute("aria-orientation") === "vertical");
+		fireEvent.keyDown(colSep!, { key: "ArrowRight" });
+		expect(onUpdateGroup).toHaveBeenCalled();
+		const updater = onUpdateGroup.mock.calls[0][1];
+		const next = updater({
+			id: "g1",
+			name: "",
+			layout: "2x2",
+			slots: [],
+			colRatios: [1, 1],
+		});
+		// 0.05 * 2 = 0.1 nudge: first ratio grows, second shrinks.
+		expect(next.colRatios[0]).toBeGreaterThan(1);
+		expect(next.colRatios[1]).toBeLessThan(1);
+	});
+
+	test("ArrowLeft on column separator nudges in the opposite direction", () => {
+		const onUpdateGroup = vi.fn();
+		render(<GridLayout {...defaultProps()} onUpdateGroup={onUpdateGroup} />);
+		const colSep = screen
+			.getAllByRole("separator")
+			.find((s) => s.getAttribute("aria-orientation") === "vertical");
+		fireEvent.keyDown(colSep!, { key: "ArrowLeft" });
+		const updater = onUpdateGroup.mock.calls[0][1];
+		const next = updater({
+			id: "g1",
+			name: "",
+			layout: "2x2",
+			slots: [],
+			colRatios: [1, 1],
+		});
+		expect(next.colRatios[0]).toBeLessThan(1);
+		expect(next.colRatios[1]).toBeGreaterThan(1);
+	});
+
+	test("ArrowDown / ArrowUp on row separator nudges rowRatios", () => {
+		const onUpdateGroup = vi.fn();
+		render(<GridLayout {...defaultProps()} onUpdateGroup={onUpdateGroup} />);
+		const rowSep = screen
+			.getAllByRole("separator")
+			.find((s) => s.getAttribute("aria-orientation") === "horizontal");
+		fireEvent.keyDown(rowSep!, { key: "ArrowDown" });
+		expect(onUpdateGroup).toHaveBeenCalled();
+		const updater = onUpdateGroup.mock.calls[0][1];
+		const next = updater({
+			id: "g1",
+			name: "",
+			layout: "2x2",
+			slots: [],
+			rowRatios: [1, 1],
+		});
+		expect(next.rowRatios[0]).toBeGreaterThan(1);
+	});
+
+	test("Home on separator resets the axis", () => {
+		const onUpdateGroup = vi.fn();
+		render(<GridLayout {...defaultProps()} onUpdateGroup={onUpdateGroup} />);
+		const colSep = screen
+			.getAllByRole("separator")
+			.find((s) => s.getAttribute("aria-orientation") === "vertical");
+		fireEvent.keyDown(colSep!, { key: "Home" });
+		const updater = onUpdateGroup.mock.calls[0][1];
+		const next = updater({
+			id: "g1",
+			name: "",
+			layout: "2x2",
+			slots: [],
+			colRatios: [3, 1],
+		});
+		expect(next.colRatios).toEqual([1, 1]);
+	});
+
+	test("other keys on separator do nothing", () => {
+		const onUpdateGroup = vi.fn();
+		render(<GridLayout {...defaultProps()} onUpdateGroup={onUpdateGroup} />);
+		const colSep = screen
+			.getAllByRole("separator")
+			.find((s) => s.getAttribute("aria-orientation") === "vertical");
+		fireEvent.keyDown(colSep!, { key: "x" });
+		expect(onUpdateGroup).not.toHaveBeenCalled();
+	});
 });
 
 describe("GridLayout - lastKnown cache", () => {

@@ -25,6 +25,8 @@ export function InfoBadge({ label, tooltip }: { label: string; tooltip: string }
 	const hide = () => setPos(null);
 	return (
 		<>
+			{/* Outer span supplies the 24x24 hit target (WCAG 2.5.8); inner span
+			    is the 14x14 visual badge. */}
 			<span
 				ref={triggerRef}
 				role="button"
@@ -38,18 +40,29 @@ export function InfoBadge({ label, tooltip }: { label: string; tooltip: string }
 					display: "inline-flex",
 					alignItems: "center",
 					justifyContent: "center",
-					width: 14,
-					height: 14,
-					borderRadius: "50%",
-					border: "1px solid var(--border)",
-					color: "var(--text-muted)",
-					fontSize: 9,
-					fontWeight: 600,
+					width: 24,
+					height: 24,
 					cursor: "help",
 					userSelect: "none",
 				}}
 			>
-				?
+				<span
+					aria-hidden="true"
+					style={{
+						display: "inline-flex",
+						alignItems: "center",
+						justifyContent: "center",
+						width: 14,
+						height: 14,
+						borderRadius: "50%",
+						border: "1px solid var(--border)",
+						color: "var(--text-muted)",
+						fontSize: 10,
+						fontWeight: 600,
+					}}
+				>
+					?
+				</span>
 			</span>
 			{pos && (
 				<span
@@ -68,7 +81,7 @@ export function InfoBadge({ label, tooltip }: { label: string; tooltip: string }
 						fontWeight: 400,
 						lineHeight: 1.4,
 						width: 240,
-						boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
+						boxShadow: "0 4px 16px rgba(0,0,0,0.4)",
 						zIndex: 2000,
 						pointerEvents: "none",
 						whiteSpace: "normal",

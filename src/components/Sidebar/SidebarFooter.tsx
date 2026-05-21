@@ -60,6 +60,7 @@ export function SidebarFooter({
 					<button
 						type="button"
 						aria-label={`Profile: ${activeProfile.name}`}
+						aria-haspopup="menu"
 						aria-expanded={profileDropdownOpen}
 						onClick={(e) => {
 							e.stopPropagation();
@@ -100,6 +101,7 @@ export function SidebarFooter({
 										onSwitchProfile(profile.id);
 										setProfileDropdownOpen(false);
 									}}
+									ariaCurrent={profile.id === activeProfile.id}
 									style={{
 										fontWeight: profile.id === activeProfile.id ? 500 : 400,
 										color:

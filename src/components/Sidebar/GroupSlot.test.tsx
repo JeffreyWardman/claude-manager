@@ -167,6 +167,23 @@ describe("GroupSlot - filled slot", () => {
 		expect(onContextMenu).toHaveBeenCalledWith("abc", 11, 22);
 	});
 
+	test("Shift+F10 opens context menu anchored at slot's bottom-left", () => {
+		const onContextMenu = vi.fn();
+		renderSlot({ onContextMenu, session: makeSession({ session_id: "ksess" }) });
+		const slot = screen.getByRole("button");
+		slot.getBoundingClientRect = () =>
+			({ left: 50, bottom: 80, top: 56, right: 200, width: 150, height: 24 }) as DOMRect;
+		fireEvent.keyDown(slot, { key: "F10", shiftKey: true });
+		expect(onContextMenu).toHaveBeenCalledWith("ksess", 58, 80);
+	});
+
+	test("ContextMenu key on empty slot is a no-op", () => {
+		const onContextMenu = vi.fn();
+		renderSlot({ session: null, onContextMenu });
+		fireEvent.keyDown(screen.getByRole("button"), { key: "ContextMenu" });
+		expect(onContextMenu).not.toHaveBeenCalled();
+	});
+
 	test("mouse enter on filled slot in active group fires onHoverSlot with idx", () => {
 		const onHoverSlot = vi.fn();
 		renderSlot({ onHoverSlot, isActiveGroup: true, slotIdx: 3 });
@@ -192,6 +209,16 @@ describe("GroupSlot - filled slot", () => {
 		renderSlot({ isSlotSelected: true });
 		const slot = screen.getByRole("button");
 		expect(slot.style.background).toContain("item-selected");
+	});
+
+	test("isSlotSelected=true exposes aria-current='true'", () => {
+		renderSlot({ isSlotSelected: true });
+		expect(screen.getByRole("button").getAttribute("aria-current")).toBe("true");
+	});
+
+	test("isSlotSelected=false has no aria-current", () => {
+		renderSlot({ isSlotSelected: false });
+		expect(screen.getByRole("button").getAttribute("aria-current")).toBeNull();
 	});
 });
 

@@ -1097,3 +1097,87 @@ These do not block convergence; they're tracked for separate follow-up work.
 | Frontend coverage | 96.08/91.76/95.85/96.14 | 96.08/91.76/95.85/96.14 |
 | `bunx biome check` | 5 warnings, 0 errors | 5 warnings, 0 errors |
 
+---
+
+## Round 28 — 2026-05-21
+
+Re-verification round after UI audit went through 11 more rounds (UI 20–31) since dev's Round 27 convergence. Auditor B returned "No new findings — converged". Auditor A surfaced one real MEDIUM regression from a prior refactor that survived all UI audit rounds:
+
+| File:Line | Severity | Description | Fix |
+|-----------|----------|-------------|-----|
+| `src/App.tsx:485-502` | MEDIUM (UX regression) | When dev-audit Round 22 replaced the dead `pane-computing` className with `<div className="computing-border" />`, it kept `overflow: hidden` on the outer wrapper. But the CSS rule sets `inset: -4px` to render the snake border 4px outside the parent; the standalone view's wrapper-with-clip silently swallowed it. `MainPane`'s opaque `var(--bg-main)` covered the interior, so the computing-state animated border was completely invisible for single-session view. Grid path was unaffected because its outer wrapper omits `overflow: hidden` and `inset:hidden` lives on an inner div — the exact pattern App.tsx wasn't using | Mirrored `GridLayout`'s structure: outer wrapper now `position:relative` (no clip), inner div with `overflow:hidden, height:100%` wraps `MainPane`/`TerminalPane`. Computing border now renders 4px outside the visible pane, matching grid mode |
+
+#### Metrics
+
+| Metric | Round 27 | Round 28 |
+|--------|----------|----------|
+| Vitest tests | 1053 | 1091 (+38 from UI audit rounds 20–31) |
+| Cargo tests | 140 | 140 |
+| Frontend coverage | 96.08/91.76/95.85/96.14 | 95.95/92.00/95.88/96.01 |
+| `bunx biome check` | 5 warnings | 5 warnings |
+
+### Verdict
+
+- **Auditor A**: one MEDIUM UX regression (clipped snake border in standalone view) — fixed.
+- **Auditor B**: "No new findings — converged". The 11 intervening UI rounds added small ARIA attributes but introduced no new architecture issues; the `isX ? "true" : undefined` repetition is too trivial to extract.
+- **Round 28 found-and-fixed 1 issue**; per `--converge` semantics this triggered Round 29.
+
+---
+
+## Round 29 — 2026-05-21 (convergence)
+
+Combined verifier confirmed Round 28's standalone snake-border fix is structurally correct (mirrors `GridLayout`'s outer-relative + inner-overflow pattern). Sanity-checked flex sizing: standalone wrapper's `flex:1` plus inner `height:100%` works the same way as `GridLayout`'s grid-area cell. No new findings.
+
+| Metric | Round 28 | Round 29 |
+|--------|----------|----------|
+| Vitest tests | 1091 | 1091 |
+| Cargo tests | 140 | 140 |
+| Frontend coverage | 95.95/92.00/95.88/96.01 | 95.95/92.00/95.88/96.01 |
+| `bunx biome check` | 5 warnings | 5 warnings |
+
+**Confirmed converged after Round 29.** No correctness, safety, or architecture findings remain.
+
+---
+
+## Round 30 — 2026-05-21
+
+Re-verification after the user-driven layout-picker dropdown UX work (UI audit rounds 32–33). Auditor A: "No new findings — converged". Auditor B flagged one MEDIUM architecture issue I had just introduced:
+
+| File:Line | Severity | Description | Fix |
+|-----------|----------|-------------|-----|
+| `Sidebar/GroupRow.tsx::LayoutPickerDropdown` | MEDIUM | The popup did DOM traversal (`while overflowX === "visible"`) + `getBoundingClientRect` + a `window resize` listener to discover the sidebar's width — but `Sidebar.tsx:36` already owns `width: number` as a typed prop. Any future regression that adds `overflow-x: hidden` to a sidebar inner wrapper, or a Tailwind v4 shorthand change, would silently break placement. Adding a global resize listener for state already living in React props was duplicate-state | Threaded `sidebarWidth` through `Sidebar` → `GroupRow` → `LayoutPickerDropdown`. Replaced the traversal + resize listener with a single `useLayoutEffect([sidebarWidth])` that measures only the popup's parent and computes `rightOffset = parent.right - (sidebarWidth - INSET)`. `maxWidth` is now a pure derived value (no state). Sidebar resize automatically re-renders the popup via the new prop |
+
+The duplicate `LAYOUT_PICKER_SIDEBAR_INSET = 16` constant (matches `SessionRow`'s `margin 4 + padding 12`) is documented in the comment but kept as a local constant rather than extracted into shared styles. Co-locating that derivation would touch 3 unrelated files for a 1-line gain — deferred to a future refactor.
+
+#### Metrics
+
+| Metric | Round 29 | Round 30 |
+|--------|----------|----------|
+| Vitest tests | 1091 | 1091 |
+| Cargo tests | 140 | 140 |
+| Frontend coverage | 95.95/92.00/95.88/96.01 | 95.93/91.96/95.89/95.98 |
+| `bunx biome check` | 5 warnings | 5 warnings |
+
+Coverage moved within noise. The new prop-driven implementation has fewer branches than the DOM-traversal version, which roughly cancels the dropped `window resize` listener path.
+
+### Verdict
+
+- **Auditor A**: clean re-verification ("No new findings — converged").
+- **Auditor B**: one MEDIUM (DOM traversal duplicating React-prop state) — fixed.
+- Round 30 found-and-fixed 1 issue; per `--converge` semantics this triggers Round 31.
+
+---
+
+## Round 31 — 2026-05-21 (convergence)
+
+Combined verifier confirmed Round 30's `sidebarWidth` prop-threading fix is structurally correct: traversal + `window.resize` listener fully removed, `useLayoutEffect([sidebarWidth])` recomputes `rightOffset`, `maxWidth` is now pure-derived from the prop. Sidebar-left=0 assumption holds (root flex row is unpadded). No new MEDIUM+ findings.
+
+| Metric | Round 30 | Round 31 |
+|--------|----------|----------|
+| Vitest tests | 1091 | 1091 |
+| Cargo tests | 140 | 140 |
+| Frontend coverage | 95.93/91.96/95.89/95.98 | 95.93/91.96/95.89/95.98 |
+| `bunx biome check` | 5 warnings | 5 warnings |
+
+**Confirmed converged after Round 31.** No correctness, safety, or architecture findings remain.
+

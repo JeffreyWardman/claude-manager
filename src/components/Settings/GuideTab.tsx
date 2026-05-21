@@ -57,7 +57,7 @@ function FilteringGuide() {
 			<P>The sidebar header has clickable controls for filtering and sorting:</P>
 			<Table
 				rows={[
-					["ALL / LIVE / OFF", "Filter by status"],
+					["ALL / ACTIVE / OFF", "Filter by status"],
 					["Sort/Group dropdown", "Sort by date or name; group by status or location"],
 				]}
 			/>

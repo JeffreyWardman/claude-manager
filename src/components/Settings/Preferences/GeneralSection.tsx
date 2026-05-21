@@ -79,7 +79,8 @@ export function GeneralSection({
 						}}
 						style={{
 							fontSize: 11,
-							padding: "4px 10px",
+							padding: "4px 12px",
+							minHeight: 24,
 							background: "var(--accent)",
 							color: "var(--bg-main)",
 							border: "none",

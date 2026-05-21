@@ -102,6 +102,7 @@ function renderRow(o: Overrides = {}) {
 		unreadSessions: o.unreadSessions ?? new Set<string>(),
 		enabledLayouts: o.enabledLayouts ?? (["1x1", "2x1", "2x2"] as PaneLayout[]),
 		groupContextMenuOpen: o.groupContextMenuOpen ?? false,
+		sidebarWidth: 240,
 		toggleCollapsed: o.toggleCollapsed ?? vi.fn(),
 		onActivateGroup: o.onActivateGroup ?? vi.fn(),
 		onActivateGroupAtSlot: o.onActivateGroupAtSlot ?? vi.fn(),
@@ -143,6 +144,22 @@ describe("GroupRow - header rendering", () => {
 	test("collapse button uses 'Expand' label when collapsed", () => {
 		renderRow({ isCollapsedGroup: true, group: makeGroup({ name: "G" }) });
 		expect(screen.getByRole("button", { name: "Expand group G" })).toBeTruthy();
+	});
+
+	test("active group header exposes aria-current='true'", () => {
+		renderRow({ isActive: true });
+		const header = screen
+			.getAllByRole("button")
+			.find((b) => b.getAttribute("data-drag") === "group") as HTMLElement;
+		expect(header.getAttribute("aria-current")).toBe("true");
+	});
+
+	test("inactive group header has no aria-current", () => {
+		renderRow({ isActive: false });
+		const header = screen
+			.getAllByRole("button")
+			.find((b) => b.getAttribute("data-drag") === "group") as HTMLElement;
+		expect(header.getAttribute("aria-current")).toBeNull();
 	});
 });
 
@@ -290,6 +307,28 @@ describe("GroupRow - header interactions", () => {
 		expect(btn.style.color).toBe("var(--danger)");
 		fireEvent.mouseLeave(btn);
 		expect(btn.style.opacity).toBe("0");
+	});
+
+	test("delete button reveals on keyboard focus (WCAG 2.4.7)", () => {
+		renderRow({ group: makeGroup({ name: "G" }) });
+		const btn = screen.getByRole("button", { name: "Delete group G" }) as HTMLButtonElement;
+		fireEvent.focus(btn);
+		expect(btn.style.opacity).toBe("1");
+		expect(btn.style.color).toBe("var(--danger)");
+		fireEvent.blur(btn);
+		expect(btn.style.opacity).toBe("0");
+	});
+
+	test("Shift+F10 on header fires openGroupContextMenu anchored at header bottom-left", () => {
+		const openGroupContextMenu = vi.fn();
+		renderRow({ openGroupContextMenu, group: makeGroup({ id: "gz", name: "G" }) });
+		const header = screen
+			.getAllByRole("button")
+			.find((b) => b.getAttribute("data-drag") === "group") as HTMLElement;
+		header.getBoundingClientRect = () =>
+			({ left: 0, bottom: 32, top: 0, right: 200, width: 200, height: 32 }) as DOMRect;
+		fireEvent.keyDown(header, { key: "F10", shiftKey: true });
+		expect(openGroupContextMenu).toHaveBeenCalledWith("gz", 8, 32);
 	});
 });
 

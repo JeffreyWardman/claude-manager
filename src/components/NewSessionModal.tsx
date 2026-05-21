@@ -35,6 +35,13 @@ export function NewSessionModal({ cwds, onConfirm, onClose }: Props) {
 			)
 		: uniqueCwds;
 
+	// Clamp `activeIdx` for ARIA correctness: when the user types a query that
+	// shrinks `filtered` below the prior selection index, `aria-activedescendant`
+	// would otherwise point to a non-existent option id (WCAG 4.1.2). We can't
+	// reset `activeIdx` directly in render, but reading a safe value here keeps
+	// the ARIA attribute valid for the current frame.
+	const safeActiveIdx = filtered.length > 0 ? Math.min(activeIdx, filtered.length - 1) : 0;
+
 	function confirm(dir: string) {
 		const trimmed = dir.trim();
 		if (!trimmed) {
@@ -47,8 +54,8 @@ export function NewSessionModal({ cwds, onConfirm, onClose }: Props) {
 	function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
 		if (e.key === "Enter") {
 			e.preventDefault();
-			if (filtered.length > 0 && activeIdx < filtered.length) {
-				confirm(filtered[activeIdx]);
+			if (filtered.length > 0) {
+				confirm(filtered[safeActiveIdx]);
 			} else if (value.trim()) {
 				confirm(value.trim());
 			}
@@ -78,7 +85,7 @@ export function NewSessionModal({ cwds, onConfirm, onClose }: Props) {
 			<div
 				ref={dialogRef}
 				onClick={(e) => e.stopPropagation()}
-				style={{ ...modalDialogStyle, padding: "24px 12px" }}
+				style={{ ...modalDialogStyle, padding: 0 }}
 			>
 				<div
 					style={{
@@ -93,6 +100,10 @@ export function NewSessionModal({ cwds, onConfirm, onClose }: Props) {
 					<input
 						ref={inputRef}
 						aria-label="Project path"
+						aria-controls="new-session-listbox"
+						aria-activedescendant={
+							filtered.length > 0 ? `new-session-opt-${safeActiveIdx}` : undefined
+						}
 						value={value}
 						onChange={(e) => setValue(e.target.value)}
 						{...noAutocorrect}
@@ -115,6 +126,7 @@ export function NewSessionModal({ cwds, onConfirm, onClose }: Props) {
 				{filtered.length > 0 && (
 					<div
 						role="listbox"
+						id="new-session-listbox"
 						aria-label="Recent directories"
 						style={{ maxHeight: 320, overflowY: "auto", padding: "4px 0" }}
 					>
@@ -122,8 +134,9 @@ export function NewSessionModal({ cwds, onConfirm, onClose }: Props) {
 							<button
 								type="button"
 								key={cwd}
+								id={`new-session-opt-${i}`}
 								role="option"
-								aria-selected={i === activeIdx}
+								aria-selected={i === safeActiveIdx}
 								onClick={() => confirm(cwd)}
 								onMouseEnter={() => setActiveIdx(i)}
 								style={{
@@ -133,9 +146,9 @@ export function NewSessionModal({ cwds, onConfirm, onClose }: Props) {
 									width: "100%",
 									padding: "6px 12px",
 									cursor: "pointer",
-									background: i === activeIdx ? "var(--item-selected)" : "none",
+									background: i === safeActiveIdx ? "var(--item-selected)" : "none",
 									fontSize: 13,
-									color: i === activeIdx ? "var(--text-primary)" : "var(--text-secondary)",
+									color: i === safeActiveIdx ? "var(--text-primary)" : "var(--text-secondary)",
 									border: "none",
 									textAlign: "left",
 									fontFamily: "inherit",

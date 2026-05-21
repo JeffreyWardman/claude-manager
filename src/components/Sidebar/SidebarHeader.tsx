@@ -134,6 +134,7 @@ export function SidebarHeader({
 							setFilterDropdownOpen((o) => !o);
 						}}
 						aria-label="Sort and group options"
+						aria-haspopup="menu"
 						aria-expanded={filterDropdownOpen}
 						title="Sort & group"
 						style={{
@@ -201,7 +202,7 @@ export function SidebarHeader({
 								checked={focusActiveGroup}
 								label="Hide unselected groups"
 								onSelect={() => setFocusActiveGroup((f) => !f)}
-								ariaPressed={focusActiveGroup}
+								role="menuitemcheckbox"
 							/>
 						</div>
 					)}
@@ -229,15 +230,22 @@ interface RadioMenuItemProps {
 	checked: boolean;
 	label: string;
 	onSelect: () => void;
-	ariaPressed?: boolean;
+	/**
+	 * `menuitemradio` (default) for one-of-N mutually-exclusive choices, or
+	 * `menuitemcheckbox` for independent boolean toggles. Screen readers
+	 * announce them differently — the affordance must match the semantics.
+	 */
+	role?: "menuitemradio" | "menuitemcheckbox";
 }
 
-function RadioMenuItem({ checked, label, onSelect, ariaPressed }: RadioMenuItemProps) {
+function RadioMenuItem({ checked, label, onSelect, role = "menuitemradio" }: RadioMenuItemProps) {
 	return (
+		// biome-ignore lint/a11y/useAriaPropsSupportedByRole: role is dynamic but always menuitemradio or menuitemcheckbox — both support aria-checked
 		<button
 			type="button"
+			role={role}
+			aria-checked={checked}
 			onClick={onSelect}
-			aria-pressed={ariaPressed}
 			style={{
 				display: "flex",
 				alignItems: "center",
@@ -265,7 +273,7 @@ function RadioMenuItem({ checked, label, onSelect, ariaPressed }: RadioMenuItemP
 					height: 6,
 					borderRadius: "50%",
 					background: checked ? "var(--accent)" : "transparent",
-					border: `1.5px solid ${checked ? "var(--accent)" : "var(--border)"}`,
+					border: `1px solid ${checked ? "var(--accent)" : "var(--border)"}`,
 					flexShrink: 0,
 				}}
 			/>

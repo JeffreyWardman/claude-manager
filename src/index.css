@@ -164,4 +164,11 @@ body.dragging {
   ::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted);
   }
+
+  /* Thin horizontal scrollbar for popups that scroll horizontally (e.g.
+     the layout picker dropdown). WKWebView's default ~15px tall bar
+     dwarfs short chip rows; the 4px track keeps the bar usable without
+     dominating the popup. */
+  .thin-h-scroll::-webkit-scrollbar { height: 4px; width: 4px; }
+  .thin-h-scroll::-webkit-scrollbar-thumb { border-radius: 2px; }
 }

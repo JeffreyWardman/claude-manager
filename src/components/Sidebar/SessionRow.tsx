@@ -53,6 +53,7 @@ export function SessionRow({
 		<div
 			role="button"
 			tabIndex={0}
+			aria-current={isSelected ? "true" : undefined}
 			ref={(el) => registerRef(session.session_id, el)}
 			data-drop="session"
 			data-session-id={session.session_id}
@@ -91,6 +92,12 @@ export function SessionRow({
 				if ((e.key === "Enter" || e.key === " ") && !isRenaming) {
 					e.preventDefault();
 					onSelect(session);
+				} else if (!isRenaming && ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu")) {
+					// WCAG 2.1.1 keyboard alternative to right-click. Anchor menu
+					// at the row's bottom-left corner so it isn't off-screen.
+					e.preventDefault();
+					const rect = e.currentTarget.getBoundingClientRect();
+					onContextMenu(session.session_id, rect.left + 8, rect.bottom);
 				}
 			}}
 			onDoubleClick={() => {

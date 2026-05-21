@@ -112,6 +112,17 @@ describe("SidebarFooter", () => {
 		expect(screen.getByRole("menuitem", { name: "C" })).toBeTruthy();
 	});
 
+	test("active profile item exposes aria-current='true'; inactive items have no aria-current", () => {
+		const active = makeProfile("a", "A");
+		renderFooter({
+			profiles: [active, makeProfile("b", "B")],
+			activeProfile: active,
+			profileDropdownOpen: true,
+		});
+		expect(screen.getByRole("menuitem", { name: "A" }).getAttribute("aria-current")).toBe("true");
+		expect(screen.getByRole("menuitem", { name: "B" }).getAttribute("aria-current")).toBeNull();
+	});
+
 	test("selecting a profile fires onSwitchProfile and closes the dropdown", () => {
 		const onSwitchProfile = vi.fn();
 		const setOpen = vi.fn();

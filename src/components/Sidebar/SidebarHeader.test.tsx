@@ -186,6 +186,37 @@ describe("SidebarHeader - new session button", () => {
 	});
 });
 
+describe("SidebarHeader - radio menu items expose menuitemradio + aria-checked", () => {
+	test("sort items use role='menuitemradio' with aria-checked matching active mode", () => {
+		renderHeader({ filterDropdownOpen: true, sortMode: "alpha" });
+		const radios = screen.getAllByRole("menuitemradio");
+		// 2 sort + 2 group = 4 mutually-exclusive radio items.
+		expect(radios.length).toBe(4);
+		const alphaItem = radios.find((r) => r.textContent?.includes("Alphabetical"));
+		expect(alphaItem?.getAttribute("aria-checked")).toBe("true");
+		const dateItem = radios.find((r) => r.textContent?.includes("Newest first"));
+		expect(dateItem?.getAttribute("aria-checked")).toBe("false");
+	});
+
+	test("'Hide unselected groups' is a menuitemcheckbox (independent toggle), not a radio", () => {
+		renderHeader({ filterDropdownOpen: true, focusActiveGroup: true });
+		const checkbox = screen.getByRole("menuitemcheckbox", { name: /Hide unselected groups/ });
+		expect(checkbox.getAttribute("aria-checked")).toBe("true");
+		// And it's NOT in the menuitemradio set.
+		const radios = screen.getAllByRole("menuitemradio");
+		expect(radios.every((r) => !r.textContent?.includes("Hide unselected"))).toBe(true);
+	});
+
+	test("group mode items use aria-checked matching active mode", () => {
+		renderHeader({ filterDropdownOpen: true, groupMode: "location" });
+		const radios = screen.getAllByRole("menuitemradio");
+		const locItem = radios.find((r) => r.textContent?.includes("Location"));
+		expect(locItem?.getAttribute("aria-checked")).toBe("true");
+		const statusItem = radios.find((r) => r.textContent?.includes("Status"));
+		expect(statusItem?.getAttribute("aria-checked")).toBe("false");
+	});
+});
+
 describe("SidebarHeader - hover style swap on sort trigger", () => {
 	test("non-default sort mode keeps secondary color on leave", () => {
 		renderHeader({ sortMode: "alpha" });

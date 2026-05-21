@@ -7,21 +7,21 @@
     <title>ClaudeManager</title>
     <script>
       // Apply cached theme bg colors before paint so windows don't flash the
-                                                      // Tauri-default background. Mirrored by ThemeContext.applyTheme on save.
-                                                      (() => {
-                                                        var bgMain, bgSidebar;
-                                                        try {
-                                                          bgMain = localStorage.getItem("cm-bg-main");
-                                                          bgSidebar = localStorage.getItem("cm-bg-sidebar");
-                                                        } catch {}
-                                                        if (bgMain) {
-                                                          document.documentElement.style.setProperty("--bg-main", bgMain);
-                                                          document.documentElement.style.background = bgMain;
-                                                        }
-                                                        if (bgSidebar) {
-                                                          document.documentElement.style.setProperty("--bg-sidebar", bgSidebar);
-                                                        }
-                                                      })();
+      // Tauri-default background. Mirrored by ThemeContext.applyTheme on save.
+      (() => {
+        var bgMain, bgSidebar;
+        try {
+          bgMain = localStorage.getItem("cm-bg-main");
+          bgSidebar = localStorage.getItem("cm-bg-sidebar");
+        } catch {}
+        if (bgMain) {
+          document.documentElement.style.setProperty("--bg-main", bgMain);
+          document.documentElement.style.background = bgMain;
+        }
+        if (bgSidebar) {
+          document.documentElement.style.setProperty("--bg-sidebar", bgSidebar);
+        }
+      })();
     </script>
   </head>
 

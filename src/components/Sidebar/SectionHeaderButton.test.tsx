@@ -98,4 +98,10 @@ describe("SectionHeaderButton", () => {
 		fireEvent.mouseLeave(btn);
 		expect((btn as HTMLButtonElement).style.color).toBe("var(--text-muted)");
 	});
+
+	test("button sets minHeight: 24 for WCAG 2.5.8 hit-target compliance", () => {
+		render(<SectionHeaderButton label="L" collapsed={false} onToggle={() => {}} ariaLabel="al" />);
+		const btn = screen.getByRole("button", { name: "al" }) as HTMLButtonElement;
+		expect(btn.style.minHeight).toBe("24px");
+	});
 });

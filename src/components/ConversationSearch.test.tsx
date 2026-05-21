@@ -193,6 +193,36 @@ describe("ConversationSearch", () => {
 		expect(onSelect).toHaveBeenCalledWith("clicked");
 	});
 
+	test("input is wired to listbox via aria-controls and aria-activedescendant", async () => {
+		invokeMock.mockResolvedValue([makeHit({ session_id: "a" }), makeHit({ session_id: "b" })]);
+		renderSearch();
+		const input = screen.getByLabelText("Search conversations") as HTMLInputElement;
+		expect(input.getAttribute("aria-controls")).toBe("conversation-search-listbox");
+		await act(async () => {
+			fireEvent.change(input, { target: { value: "xx" } });
+			vi.advanceTimersByTime(250);
+			await flush();
+		});
+		expect(input.getAttribute("aria-activedescendant")).toBe("conversation-search-opt-a");
+		fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowDown" });
+		expect(input.getAttribute("aria-activedescendant")).toBe("conversation-search-opt-b");
+	});
+
+	test("listbox has id; each option has matching `conversation-search-opt-<sid>` id", async () => {
+		invokeMock.mockResolvedValue([makeHit({ session_id: "xyz" })]);
+		renderSearch();
+		const input = screen.getByLabelText("Search conversations");
+		await act(async () => {
+			fireEvent.change(input, { target: { value: "qq" } });
+			vi.advanceTimersByTime(250);
+			await flush();
+		});
+		const listbox = document.querySelector("#conversation-search-listbox");
+		expect(listbox).toBeTruthy();
+		const option = document.querySelector("#conversation-search-opt-xyz");
+		expect(option).toBeTruthy();
+	});
+
 	test("backdrop click closes the dialog", () => {
 		const { onClose } = renderSearch();
 		const backdrop = screen.getByRole("presentation");

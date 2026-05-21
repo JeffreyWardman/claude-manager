@@ -27,6 +27,7 @@ export function ProfilesSection({ profiles, onSaveProfiles, onRefreshProfiles }:
 			<button
 				type="button"
 				aria-label={profile.hidden ? "Show profile" : "Hide profile"}
+				aria-pressed={profile.hidden}
 				onClick={() => {
 					const updated = profiles.map((p) =>
 						p.id === profile.id ? { ...p, hidden: !p.hidden } : p,

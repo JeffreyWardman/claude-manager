@@ -58,4 +58,10 @@ describe("SectionNav", () => {
 		fireEvent.mouseLeave(active);
 		expect(active.style.background).toBe("var(--item-selected)");
 	});
+
+	test("active item exposes aria-current='page'; inactive items have no aria-current", () => {
+		render(<SectionNav items={items} active="a" onSelect={vi.fn()} />);
+		expect(screen.getByRole("button", { name: "Alpha" }).getAttribute("aria-current")).toBe("page");
+		expect(screen.getByRole("button", { name: "Beta" }).getAttribute("aria-current")).toBeNull();
+	});
 });

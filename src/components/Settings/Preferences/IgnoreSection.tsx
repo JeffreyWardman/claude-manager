@@ -35,7 +35,7 @@ export function IgnoreSection({
 
 	return (
 		<>
-			<div style={{ ...SECTION_HEADER_STYLE, marginBottom: 10 }}>FILTERS</div>
+			<div style={{ ...SECTION_HEADER_STYLE, marginBottom: 8 }}>FILTERS</div>
 
 			<FilterRow
 				label="Hide stale"

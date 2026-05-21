@@ -48,6 +48,7 @@ export function GroupSlot({
 		<div
 			role="button"
 			tabIndex={0}
+			aria-current={isSlotSelected ? "true" : undefined}
 			data-drop="group-slot"
 			data-group-id={groupId}
 			data-slot-idx={slotIdx}
@@ -80,6 +81,10 @@ export function GroupSlot({
 				if ((e.key === "Enter" || e.key === " ") && session) {
 					e.preventDefault();
 					onActivate(groupId, slotIdx);
+				} else if (session && ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu")) {
+					e.preventDefault();
+					const rect = e.currentTarget.getBoundingClientRect();
+					onContextMenu(session.session_id, rect.left + 8, rect.bottom);
 				}
 			}}
 			onContextMenu={

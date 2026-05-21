@@ -252,6 +252,56 @@ export function GridLayout({
 		draftRef.current = null;
 	};
 
+	/**
+	 * Keyboard nudge for pane resize separators (WCAG 2.1.1). Arrow keys shift
+	 * the boundary by `step` of total ratio, clamped to `MIN_FRACTION`. Home
+	 * resets the axis to equal ratios.
+	 */
+	const nudgeDivider = (axis: "col" | "row", index: number, step: number) => {
+		if (!onUpdateGroup || !group || !def) {
+			return;
+		}
+		const startRatios = axis === "col" ? colRatios : rowRatios;
+		const total = sumArr(startRatios);
+		const min = total * MIN_FRACTION;
+		let a = startRatios[index] + step * total;
+		let b = startRatios[index + 1] - step * total;
+		if (a < min) {
+			b -= min - a;
+			a = min;
+		}
+		if (b < min) {
+			a -= min - b;
+			b = min;
+		}
+		const next = [...startRatios];
+		next[index] = a;
+		next[index + 1] = b;
+		onUpdateGroup(group.id, (g) =>
+			axis === "col" ? { ...g, colRatios: next } : { ...g, rowRatios: next },
+		);
+	};
+
+	const onDividerKey = (
+		e: React.KeyboardEvent<HTMLDivElement>,
+		axis: "col" | "row",
+		index: number,
+	) => {
+		const STEP = 0.05;
+		const positive = axis === "col" ? "ArrowRight" : "ArrowDown";
+		const negative = axis === "col" ? "ArrowLeft" : "ArrowUp";
+		if (e.key === positive) {
+			e.preventDefault();
+			nudgeDivider(axis, index, STEP);
+		} else if (e.key === negative) {
+			e.preventDefault();
+			nudgeDivider(axis, index, -STEP);
+		} else if (e.key === "Home") {
+			e.preventDefault();
+			resetAxis(axis);
+		}
+	};
+
 	if (!group) {
 		return (
 			<div
@@ -447,9 +497,10 @@ export function GridLayout({
 							aria-valuenow={Math.round(leftPct)}
 							aria-valuemin={0}
 							aria-valuemax={100}
-							tabIndex={-1}
+							tabIndex={0}
 							onMouseDown={(e) => startDrag("col", seg.boundary, e)}
 							onDoubleClick={() => resetAxis("col")}
+							onKeyDown={(e) => onDividerKey(e, "col", seg.boundary)}
 							style={{
 								position: "absolute",
 								top: `${topPct}%`,
@@ -480,9 +531,10 @@ export function GridLayout({
 							aria-valuenow={Math.round(topPct)}
 							aria-valuemin={0}
 							aria-valuemax={100}
-							tabIndex={-1}
+							tabIndex={0}
 							onMouseDown={(e) => startDrag("row", seg.boundary, e)}
 							onDoubleClick={() => resetAxis("row")}
+							onKeyDown={(e) => onDividerKey(e, "row", seg.boundary)}
 							style={{
 								position: "absolute",
 								left: `${leftPct}%`,

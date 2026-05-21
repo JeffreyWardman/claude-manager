@@ -57,7 +57,7 @@ export function SidebarSearch({ value, onChange, width, inputRef }: Props) {
 					borderRadius: 6,
 					color: "var(--text-primary)",
 					fontSize: 11,
-					padding: "5px 8px",
+					padding: "4px 8px",
 					outline: "none",
 					fontFamily: "inherit",
 				}}

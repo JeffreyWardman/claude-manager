@@ -22,13 +22,20 @@ export function sessionDisplayName(session: ClaudeSession): string {
 	return session.display_name || `${session.project_name}-${session.session_id.slice(0, 5)}`;
 }
 
+/**
+ * Default modal backdrop. `paddingTop` is a viewport-anchor offset (not a
+ * spacing-scale value): it places the dialog below the macOS title bar
+ * region so the drag region stays grabbable behind the modal. Consumers
+ * that prefer a different anchor override `paddingTop` (Settings uses 0,
+ * CommandPalette / ConversationSearch use `"12vh"`).
+ */
 export const modalBackdropStyle = {
 	position: "fixed" as const,
 	inset: 0,
 	display: "flex",
 	alignItems: "flex-start" as const,
 	justifyContent: "center" as const,
-	paddingTop: 120,
+	paddingTop: 128,
 	background: "rgba(0,0,0,0.6)",
 	zIndex: 1000,
 	backdropFilter: "blur(4px)",

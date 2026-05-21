@@ -227,7 +227,7 @@ export function CommandPalette({
 							(tab === "sessions" && filteredSessions.length === 0)) && (
 							<div
 								style={{
-									padding: "24px 12px",
+									padding: "24px 16px",
 									color: "var(--text-muted)",
 									fontSize: 13,
 									textAlign: "center",

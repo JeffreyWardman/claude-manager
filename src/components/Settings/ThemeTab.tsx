@@ -54,8 +54,8 @@ export function ThemeTab({ theme, allThemes, setThemeId, previewTheme, clearPrev
 				/>
 			</div>
 			<div
-				role="listbox"
-				aria-label="Theme list"
+				role="group"
+				aria-label="Themes"
 				style={{
 					display: "grid",
 					gridTemplateColumns: "1fr 1fr",
@@ -113,9 +113,11 @@ function ThemeCard({ theme: t, isActive, onSelect, onPreview }: CardProps) {
 			type="button"
 			onClick={() => onSelect(t.id)}
 			onMouseEnter={() => onPreview(t)}
+			aria-pressed={isActive}
+			aria-label={`Theme: ${t.name}${isActive ? " (selected)" : ""}`}
 			style={{
 				background: t.bg.main,
-				border: `1.5px solid ${isActive ? t.accent : t.border}`,
+				border: `1px solid ${isActive ? t.accent : t.border}`,
 				borderRadius: 6,
 				padding: "8px 12px",
 				cursor: "pointer",

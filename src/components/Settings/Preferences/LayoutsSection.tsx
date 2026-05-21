@@ -21,12 +21,16 @@ export function LayoutsSection({ enabledLayouts, onChangeEnabledLayouts }: Props
 			>
 				{TILING_OPTIONS.map((layout) => {
 					const enabled = enabledLayouts.includes(layout);
+					const isLocked = layout === "1x1";
 					return (
 						<button
 							type="button"
 							key={layout}
+							aria-label={`Layout ${layout}${isLocked ? " (always enabled)" : ""}`}
+							aria-pressed={enabled}
+							aria-disabled={isLocked || undefined}
 							onClick={() => {
-								if (layout === "1x1") {
+								if (isLocked) {
 									return;
 								}
 								const next = enabled
@@ -36,10 +40,10 @@ export function LayoutsSection({ enabledLayouts, onChangeEnabledLayouts }: Props
 							}}
 							style={{
 								background: enabled ? "var(--bg-main)" : "transparent",
-								border: `1.5px solid ${enabled ? "var(--accent)" : "var(--border)"}`,
+								border: `1px solid ${enabled ? "var(--accent)" : "var(--border)"}`,
 								borderRadius: 6,
 								padding: "8px 4px",
-								cursor: layout === "1x1" ? "default" : "pointer",
+								cursor: isLocked ? "default" : "pointer",
 								display: "flex",
 								flexDirection: "column",
 								alignItems: "center",

@@ -483,24 +483,28 @@ function AppInner() {
 				/>
 			)}
 			{standaloneSelectedId ? (
-				<div
-					className={
-						activityMap.get(standaloneSelectedId) === "computing" ? "pane-computing" : undefined
-					}
-					style={{ flex: 1, position: "relative", overflow: "hidden" }}
-				>
-					{standaloneSelectedId === pendingPty?.tmpId ? (
-						<TerminalPane ptyId={pendingPty.tmpId} cwd={pendingPty.cwd} configDir={configDir} />
-					) : (
-						<MainPane
-							session={liveSessions.find((s) => s.session_id === standaloneSelectedId) ?? null}
-							activityMap={activityMap}
-							unreadSessions={unreadSessions}
-							focused
-							configDir={configDir}
-							reloadVersion={reloadVersions[standaloneSelectedId ?? ""] ?? 0}
-						/>
+				// `.computing-border` uses `inset: -4px` to render 4px outside its
+				// parent. The outer wrapper must NOT set `overflow: hidden` or
+				// the snake border gets clipped — push overflow clipping down to
+				// an inner div, matching `GridLayout`'s structure.
+				<div style={{ flex: 1, position: "relative" }}>
+					{activityMap.get(standaloneSelectedId) === "computing" && (
+						<div className="computing-border" />
 					)}
+					<div style={{ position: "relative", overflow: "hidden", height: "100%" }}>
+						{standaloneSelectedId === pendingPty?.tmpId ? (
+							<TerminalPane ptyId={pendingPty.tmpId} cwd={pendingPty.cwd} configDir={configDir} />
+						) : (
+							<MainPane
+								session={liveSessions.find((s) => s.session_id === standaloneSelectedId) ?? null}
+								activityMap={activityMap}
+								unreadSessions={unreadSessions}
+								focused
+								configDir={configDir}
+								reloadVersion={reloadVersions[standaloneSelectedId ?? ""] ?? 0}
+							/>
+						)}
+					</div>
 				</div>
 			) : (
 				<GridLayout

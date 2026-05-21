@@ -28,6 +28,7 @@ export function SectionNav<T extends string>({ items, active, onSelect }: Props<
 					<button
 						type="button"
 						key={item.key}
+						aria-current={active === item.key ? "page" : undefined}
 						onClick={() => onSelect(item.key)}
 						style={{
 							display: "block",

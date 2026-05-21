@@ -180,4 +180,64 @@ describe("NewSessionModal", () => {
 		fireEvent.keyDown(input, { key: "Enter" });
 		expect(onConfirm).toHaveBeenCalledWith("/Users/me/b");
 	});
+
+	test("input is wired to listbox via aria-controls and aria-activedescendant", () => {
+		render(<NewSessionModal cwds={["/a", "/b"]} onConfirm={() => {}} onClose={() => {}} />);
+		const input = screen.getByLabelText("Project path") as HTMLInputElement;
+		expect(input.getAttribute("aria-controls")).toBe("new-session-listbox");
+		expect(input.getAttribute("aria-activedescendant")).toBe("new-session-opt-0");
+		fireEvent.keyDown(input, { key: "ArrowDown" });
+		expect(input.getAttribute("aria-activedescendant")).toBe("new-session-opt-1");
+	});
+
+	test("listbox + each option exposes stable ids", () => {
+		render(<NewSessionModal cwds={["/a", "/b"]} onConfirm={() => {}} onClose={() => {}} />);
+		expect(document.querySelector("#new-session-listbox")).toBeTruthy();
+		expect(document.querySelector("#new-session-opt-0")).toBeTruthy();
+		expect(document.querySelector("#new-session-opt-1")).toBeTruthy();
+	});
+
+	test("input drops aria-activedescendant when no suggestions match", () => {
+		render(<NewSessionModal cwds={["/aaa"]} onConfirm={() => {}} onClose={() => {}} />);
+		const input = screen.getByLabelText("Project path") as HTMLInputElement;
+		fireEvent.change(input, { target: { value: "zzz" } });
+		expect(input.getAttribute("aria-activedescendant")).toBeNull();
+	});
+
+	test("aria-activedescendant clamps to last valid option after filter narrows", () => {
+		// Regression for Round-22 audit: after ArrowDown(s), typing a query that
+		// shrinks `filtered` below the prior `activeIdx` used to leave
+		// aria-activedescendant pointing at a non-existent option id.
+		render(
+			<NewSessionModal
+				cwds={["/proj/alpha", "/proj/beta", "/proj/gamma"]}
+				onConfirm={() => {}}
+				onClose={() => {}}
+			/>,
+		);
+		const input = screen.getByLabelText("Project path") as HTMLInputElement;
+		fireEvent.keyDown(input, { key: "ArrowDown" });
+		fireEvent.keyDown(input, { key: "ArrowDown" });
+		expect(input.getAttribute("aria-activedescendant")).toBe("new-session-opt-2");
+		// Filter to a single match — activeIdx (=2) would now be out of bounds.
+		fireEvent.change(input, { target: { value: "alpha" } });
+		expect(input.getAttribute("aria-activedescendant")).toBe("new-session-opt-0");
+	});
+
+	test("Enter after filter-narrow confirms the clamped active option", () => {
+		const onConfirm = vi.fn();
+		render(
+			<NewSessionModal
+				cwds={["/proj/alpha", "/proj/beta", "/proj/gamma"]}
+				onConfirm={onConfirm}
+				onClose={() => {}}
+			/>,
+		);
+		const input = screen.getByLabelText("Project path") as HTMLInputElement;
+		fireEvent.keyDown(input, { key: "ArrowDown" });
+		fireEvent.keyDown(input, { key: "ArrowDown" });
+		fireEvent.change(input, { target: { value: "alpha" } });
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(onConfirm).toHaveBeenCalledWith("/proj/alpha");
+	});
 });

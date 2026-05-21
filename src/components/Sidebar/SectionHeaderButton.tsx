@@ -48,6 +48,11 @@ export function SectionHeaderButton({
 				fontFamily: "inherit",
 				flex: 1,
 				textAlign: "left",
+				// 24×24 minimum hit target (WCAG 2.5.8). Section headers sit in
+				// flex rows next to other interactive buttons (e.g. the GROUPS
+				// "+" button at `gap: 4`), so the spacing exception doesn't
+				// apply — each target needs to clear 24px on its own.
+				minHeight: 24,
 				// Padding is intentionally NOT set here — callers either supply it
 				// via `className` (Tailwind) or `style`, or rely on a wrapper div
 				// to provide it. Setting padding here would silently override any

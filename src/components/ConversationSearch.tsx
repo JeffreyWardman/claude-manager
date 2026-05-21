@@ -103,7 +103,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 			parts.push(
 				<mark
 					key={found}
-					style={{ background: "var(--accent)", color: "var(--bg-main)", borderRadius: 2 }}
+					style={{ background: "var(--accent)", color: "var(--bg-main)", borderRadius: 4 }}
 				>
 					{snippet.slice(found, found + needle.length)}
 				</mark>,
@@ -117,7 +117,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 		// biome-ignore lint/a11y/noStaticElementInteractions: backdrop click only
 		<div
 			role="presentation"
-			style={{ ...modalBackdropStyle, paddingTop: "12vh", backdropFilter: undefined }}
+			style={{ ...modalBackdropStyle, paddingTop: "12vh" }}
 			onClick={onClose}
 		>
 			<div
@@ -129,7 +129,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 					background: "var(--bg-sidebar)",
 					border: "1px solid var(--border)",
 					borderRadius: 8,
-					width: 640,
+					width: 560,
 					maxWidth: "90vw",
 					maxHeight: "70vh",
 					display: "flex",
@@ -142,7 +142,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 			>
 				<div
 					style={{
-						padding: "10px 12px",
+						padding: "8px 12px",
 						borderBottom: "1px solid var(--border)",
 					}}
 				>
@@ -153,6 +153,12 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder="Search conversation contents…"
 						aria-label="Search conversations"
+						aria-controls="conversation-search-listbox"
+						aria-activedescendant={
+							results.length > 0
+								? `conversation-search-opt-${results[activeIdx].session_id}`
+								: undefined
+						}
 						{...noAutocorrect}
 						style={{
 							width: "100%",
@@ -161,7 +167,7 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 							borderRadius: 4,
 							color: "var(--text-primary)",
 							fontSize: 13,
-							padding: "8px 10px",
+							padding: "8px 12px",
 							outline: "none",
 						}}
 					/>
@@ -199,13 +205,14 @@ export function ConversationSearch({ configDir, onClose, onSelect }: Props) {
 							No matches.
 						</div>
 					) : (
-						<div role="listbox">
+						<div role="listbox" id="conversation-search-listbox">
 							{results.map((hit, idx) => {
 								const active = idx === activeIdx;
 								return (
 									// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled at listbox level via Enter
 									<div
 										key={hit.session_id}
+										id={`conversation-search-opt-${hit.session_id}`}
 										role="option"
 										aria-selected={active}
 										tabIndex={-1}

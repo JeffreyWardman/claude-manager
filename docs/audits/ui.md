@@ -1,6 +1,6 @@
 # UI Design & Accessibility Audit
 
-**Last audit:** 2026-04-22
+**Last audit:** 2026-05-21 (Round 33)
 **Standard:** Visual design consistency + WCAG 2.2 Level AA
 **Status: PASS** -- all confirmed issues resolved
 
@@ -19,11 +19,418 @@ Shadow:   "0 4px 16px rgba(0,0,0,0.4)"  -- dropdowns, context menus
           "0 24px 48px rgba(0,0,0,0.6)"  -- modals, dialogs
 Backdrop: rgba(0,0,0,0.6)
 Modal:    width: 560px, maxWidth: 90vw, borderRadius: 8, padding: 24
+Modal-anchor: paddingTop: 128 (default) | "12vh" (palette + search) | 0 (centered)
 ```
 
 ---
 
 ## Audit log
+
+### Round 20 — 2026-05-20
+
+**Triggered after ~25 new components landed between rounds 19 and 20** (CommandPalette extracted, ConversationSearch new, NewSessionModal new, PositionedMenu new, TabStrip new, plus sub-trees under `Sidebar/` and `Settings/`). Two parallel auditors found 16 visual + 9 a11y issues.
+
+#### Visual fixes
+
+| File:Line | Category | Before | After |
+|-----------|----------|--------|-------|
+| `ConversationSearch.tsx:132` | Modal scaffold | `width: 640` | `width: 560` |
+| `ConversationSearch.tsx:120` | Modal scaffold | `backdropFilter: undefined` override | dropped — shared `blur(4px)` applies |
+| `ConversationSearch.tsx:145` | Spacing | `padding: "10px 12px"` | `padding: "8px 12px"` |
+| `ConversationSearch.tsx:164` | Spacing | input `padding: "8px 10px"` | `padding: "8px 12px"` |
+| `ConversationSearch.tsx:106` | Radius | `<mark>` `borderRadius: 2` | `borderRadius: 4` |
+| `NewSessionModal.tsx:81` | Modal scaffold | `padding: "24px 12px"` override | `padding: 0` (rows supply their own) |
+| `CommandPalette.tsx:230` | Spacing | empty-state `padding: "24px 12px"` | `padding: "24px 16px"` |
+| `Sidebar/SidebarHeader.tsx:269` | Border | radio dot `border: 1.5px solid` | `border: 1px solid` |
+| `Settings/ThemeTab.tsx:118` | Border | theme card `border: 1.5px solid` | `border: 1px solid` |
+| `Settings/Preferences/LayoutsSection.tsx:39` | Border | tile `border: 1.5px solid` | `border: 1px solid` |
+| `Sidebar/SidebarSearch.tsx:60` | Spacing | input `padding: "5px 8px"` | `padding: "4px 8px"` |
+| `Settings/Preferences/GeneralSection.tsx:82` | Spacing | reload button `padding: "4px 10px"` | `padding: "4px 12px"` |
+| `Settings/Preferences/IgnoreSection.tsx:38` | Spacing | `marginBottom: 10` | `marginBottom: 8` |
+| `Settings/filterHelpers.tsx:46` | Typography | InfoBadge `fontSize: 9` | `fontSize: 10` (inner span) |
+| `Settings/filterHelpers.tsx:71` | Shadow | tooltip `0 4px 12px` | canonical `0 4px 16px` |
+| `utils.ts:31` | Modal-anchor | `paddingTop: 120` (off-scale) | `paddingTop: 128` + docblock explaining viewport-anchor semantics |
+
+#### A11y fixes
+
+| File:Line | WCAG | Before | After |
+|-----------|------|--------|-------|
+| `Settings/filterHelpers.tsx:28-53` | 2.5.8 hit target | InfoBadge 14×14px clickable | outer 24×24 hit-target span wraps the 14×14 visual badge |
+| `Sidebar/GroupRow.tsx:122-142` | 2.5.8 hit target | chevron `padding:4px` around 10px → ~18×18 | added `minHeight:24, minWidth:24` |
+| `Sidebar/GroupRow.tsx:212-244` | 2.4.7 focus visible | delete-button hidden (`opacity:0`) even when keyboard-focused | added `onFocus`/`onBlur` mirroring hover; button now reveals on focus |
+| `Sidebar/GroupRow.tsx:172-193` | 4.1.2 ARIA | layout-picker button missing `aria-haspopup`/`aria-expanded` | added both |
+| `Sidebar/SidebarHeader.tsx:130-158` | 4.1.2 ARIA | sort-and-group button missing `aria-haspopup="menu"` | added |
+| `Sidebar/SidebarFooter.tsx:60-82` | 4.1.2 ARIA | profile pill missing `aria-haspopup="menu"` | added |
+| `Sidebar/SessionRow.tsx` + `Sidebar/GroupSlot.tsx` + `Sidebar/GroupRow.tsx` | 2.1.1 keyboard | right-click context menus had no keyboard alternative | wired `Shift+F10` and `ContextMenu` keys to open the same menu, anchored at row's bottom-left |
+| `GridLayout.tsx:442-501` | 2.1.1 keyboard | pane-resize separators `tabIndex={-1}` (mouse-only) | `tabIndex={0}` + Arrow keys nudge ratios by 5%, Home resets axis to equal |
+| `ConversationSearch.tsx:149-167, 202-263` | 4.1.2 ARIA | listbox semantics incomplete — input drove arrow-key nav but no `aria-controls`/`aria-activedescendant` link to active option | added `id` to listbox and each option (`conversation-search-listbox`, `conversation-search-opt-<sid>`); input now exposes both attributes |
+
+#### Tests added
+
+15 new vitest cases covering: keyboard menu alternatives (Shift+F10 / ContextMenu) for 3 row components, separator keyboard nudge in 5 directions (left/right/up/down/home) plus tabIndex assertion, delete-button focus reveal, ConversationSearch aria-controls + aria-activedescendant wiring + option-id contract. Coverage:
+
+| Metric | Round 19 | Round 20 |
+|--------|----------|----------|
+| Vitest tests | 1053 | 1068 (+15) |
+| Statements | 96.08% | 95.95% |
+| Branches | 91.76% | 91.73% |
+| Functions | 95.85% | 95.88% |
+| Lines | 96.14% | 96.00% |
+
+#### Verdict
+
+**Converged after 1 round.** All 25 confirmed visual + a11y violations from the auditors were fixed; remaining LOWs from the auditors fell under accepted patterns (`LayoutIcon gap:1`, `--text-very-muted`, decorative sub-scale elements). Round 21 should re-verify; if zero new issues, the post-refactor UI is again at PASS.
+
+---
+
+### Round 21 — 2026-05-20 (verification)
+
+Visual auditor: **"No visual violations — converged"**. All Round 20 token-scale fixes verified intact.
+
+A11y auditor: 2 new ARIA listbox findings (gaps that pre-existed since the components were added; Round 20 fixed the same pattern in `ConversationSearch` but missed these two).
+
+| File:Line | WCAG | Description | Fix |
+|-----------|------|-------------|-----|
+| `NewSessionModal.tsx:93-130` | 4.1.2 ARIA | Input drives arrow-key navigation of the listbox but lacks `aria-controls` / `aria-activedescendant`; options have no stable `id` | Added `id="new-session-listbox"` + `id={`new-session-opt-${i}`}` on each option; input now exposes both ARIA attrs and drops `aria-activedescendant` when no suggestions match |
+| `Settings/ThemeTab.tsx:57-65, 112-126` | 4.1.2 ARIA | `<div role="listbox">` containing `<button>` ThemeCard children without `role="option"` / `aria-selected` is an ARIA structural error. Real keyboard semantics are Tab-between-buttons (no roving tabindex / arrow-key nav), so listbox is the wrong role | Changed wrapper to `role="group"` + `aria-label="Themes"`; each ThemeCard button gets `aria-pressed={isActive}` and a descriptive `aria-label="Theme: <name>[(selected)]"` for screen readers |
+
+#### Tests added (4)
+
+| Test | Asserts |
+|------|---------|
+| `NewSessionModal.test.tsx` "input is wired to listbox via aria-controls and aria-activedescendant" | Initial activedescendant points at option 0; ArrowDown advances to option 1 |
+| `NewSessionModal.test.tsx` "listbox + each option exposes stable ids" | `#new-session-listbox` + `#new-session-opt-{0,1}` exist in the DOM |
+| `NewSessionModal.test.tsx` "input drops aria-activedescendant when no suggestions match" | After filtering to empty, `aria-activedescendant === null` |
+| `ThemeTab.test.tsx` "theme cards expose aria-pressed reflecting selected state" | Active card `aria-pressed="true"`; inactive `aria-pressed="false"`; both reachable by accessible name |
+
+Plus updated 2 existing ThemeTab tests to query the new `role="group"` instead of `role="listbox"`.
+
+#### Metrics
+
+| Metric | Round 20 | Round 21 |
+|--------|----------|----------|
+| Vitest tests | 1068 | 1072 (+4) |
+| Statements | 95.95% | 95.95% |
+| Branches | 91.73% | 91.75% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.00% | 96.00% |
+
+#### Verdict
+
+Two real new findings fixed; visual side already clean. Round 22 should re-verify; if zero, UI fully converges.
+
+---
+
+### Round 22 — 2026-05-20
+
+Combined verifier auditor surfaced 2 surviving issues. Both fixed.
+
+| File:Line | Category | WCAG | Description | Fix |
+|-----------|----------|------|-------------|-----|
+| `src/App.tsx:485-490` | Visual consistency | — | className `"pane-computing"` was applied when a standalone session is computing, but **no `.pane-computing` rule exists** in `src/index.css` (only `.computing-border`). Standalone view silently lacked the animated border that grid panes show. Dead className, pre-existing since standalone-mode landed | Replaced className with the same `<div className="computing-border" />` pattern `GridLayout.tsx:435` uses inside its pane wrappers. Standalone now matches grid mode |
+| `src/components/NewSessionModal.tsx:97` | A11y | 4.1.2 ARIA | After ArrowDown(s), if the user typed a query that shrank `filtered` below `activeIdx`, `aria-activedescendant` referenced a non-existent option id. Round 21's wiring exposed this latent state bug | Introduced `safeActiveIdx = filtered.length > 0 ? min(activeIdx, filtered.length - 1) : 0`. All three reads (`aria-activedescendant`, `aria-selected`, Enter-key confirm, background/color styles) now use the clamped value. Two regression tests added (clamp + Enter-after-narrow confirms the right option) |
+
+#### Metrics
+
+| Metric | Round 21 | Round 22 |
+|--------|----------|----------|
+| Vitest tests | 1072 | 1074 (+2) |
+| Statements | 95.95% | 95.95% |
+| Branches | 91.75% | 91.75% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.00% | 96.01% |
+
+#### Verdict
+
+Two issues fixed (one visual-consistency, one ARIA reference validity). Round 23 should re-verify and likely converge.
+
+---
+
+### Round 23 — 2026-05-20
+
+Combined verifier surfaced 3 surviving WCAG 4.1.2 (Name/Role/Value) gaps in toggle-state surfaces. All pre-existed in surfaces that earlier rounds hadn't covered — pure-button visuals signaling pressed/selected state without an equivalent ARIA attribute.
+
+| File:Line | WCAG | Description | Fix |
+|-----------|------|-------------|-----|
+| `Sidebar/SidebarHeader.tsx::RadioMenuItem` | 4.1.2 | Sort / Group-By items render a visual radio dot but the underlying `<button>` had no `aria-checked` / `aria-pressed`. Screen readers announced them as plain buttons. The `ariaPressed?` prop existed but no caller passed it | Switched the component to `role="menuitemradio"` + `aria-checked={checked}` (WAI-ARIA standard radio-in-menu pattern). Dropped the never-used `ariaPressed` prop |
+| `Settings/Preferences/LayoutsSection.tsx::tile button` | 4.1.2 + 1.3.1 | Each layout tile's visual pressed state (`border: var(--accent)` + `opacity: 1`) had no ARIA equivalent; the `1x1` tile is uniquely non-toggleable but lacked any disabled signal | Added `aria-pressed={enabled}`, descriptive `aria-label={`Layout ${layout}[ (always enabled)]`}`, and `aria-disabled` on the `1x1` tile |
+| `Settings/SectionNav.tsx::button` | 4.1.2 + 1.3.1 | Selected section in Preferences and Guide nav was conveyed only via background+text color (no `aria-current` / `aria-pressed`) | Added `aria-current="page"` on the active item |
+
+#### Tests added (5)
+
+| Test | Asserts |
+|------|---------|
+| `SidebarHeader.test.tsx` "sort items use role='menuitemradio' with aria-checked matching active mode" | 5 menuitemradio elements; correct alpha/date aria-checked |
+| `SidebarHeader.test.tsx` "group mode items use aria-checked matching active mode" | Location/status aria-checked reflects active groupMode |
+| `LayoutsSection.test.tsx` "each tile exposes aria-pressed matching enabled state" | enabled vs disabled tile aria-pressed correctness |
+| `LayoutsSection.test.tsx` "1x1 tile is announced as aria-disabled (always-on)" | `aria-disabled="true"` on the locked tile |
+| `SectionNav.test.tsx` "active item exposes aria-current='page'; inactive items have no aria-current" | aria-current only on the active item |
+
+#### Metrics
+
+| Metric | Round 22 | Round 23 |
+|--------|----------|----------|
+| Vitest tests | 1074 | 1079 (+5) |
+| Statements | 95.95% | 95.95% |
+| Branches | 91.75% | 91.78% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+#### Verdict
+
+3 real WCAG 4.1.2 gaps fixed; the visual side stayed clean across Rounds 21–23. Round 24 should re-verify and likely declare convergence.
+
+---
+
+### Round 24 — 2026-05-20
+
+Combined verifier surfaced one regression I introduced in Round 23, plus an opportunity to deflake App tests.
+
+| File:Line | WCAG | Description | Fix |
+|-----------|------|-------------|-----|
+| `Sidebar/SidebarHeader.tsx::"Hide unselected groups"` | 4.1.2 | Round 23 blanket-converted `RadioMenuItem` to `role="menuitemradio"`, but "Hide unselected groups" is an independent boolean toggle, not part of a mutually-exclusive radio group. Screen readers announced it as a radio button, misrepresenting the affordance | Added `role?: "menuitemradio" \| "menuitemcheckbox"` prop to `RadioMenuItem` (default `menuitemradio`); the toggle now passes `role="menuitemcheckbox"`. Test asserts the role split |
+
+#### Bonus: deflake App.test.tsx
+
+Two App tests (`set-layouts`, `refresh-profiles`) raced a transient `loading=true` state caused by the initial `discover_profiles` → `configDir` change → `useSessions` flip. The first round of dev-audit fixed `refresh-profiles` ad-hoc; here I extracted the pattern into a `renderAppAndSettle()` helper and applied it to all 7 settings-callback tests. Tests are now deterministic under both bare and coverage-instrumented runs.
+
+#### Metrics
+
+| Metric | Round 23 | Round 24 |
+|--------|----------|----------|
+| Vitest tests | 1079 | 1080 (+1 menuitemcheckbox assertion) |
+| Statements | 95.95% | 95.95% |
+| Branches | 91.78% | 91.78% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+#### Verdict
+
+**Converged after Round 24.** Round 23's regression patched; visual + a11y surfaces are clean across all rounds 20–24 audits. The deferred-queue items from the dev audit (usePersistedState, Modal scaffold, IconButton, useGridResize, useTauriEvent) remain as separate refactor workstreams; none of them are UI/a11y blockers.
+
+---
+
+### Round 25 — 2026-05-20
+
+Verifier auditor surfaced 2 surviving WCAG 2.5.8 hit-target gaps that all prior 24 rounds missed:
+
+| File:Line | WCAG | Description | Fix |
+|-----------|------|-------------|-----|
+| `Settings/Preferences/GeneralSection.tsx:74-92` | 2.5.8 | "Reload N active sessions" button used `fontSize:11, padding:"4px 12px"` without `minHeight: 24`, rendering ~21px tall. Sibling buttons (ProfilesSection Rescan, SoundSection Custom file) all set `minHeight: 24` at the same scale | Added `minHeight: 24` |
+| `Settings/AboutTab.tsx:34-53` | 2.5.8 | GitHub repo `<a>` wrapping a 16×16 SVG had no padding and inherited `display: inline`, yielding a ~16×16 click target. Standalone icon link (not in flowing text), so the inline-link exception does not apply | Wrapped the SVG in a `display: inline-flex` anchor with explicit `width: 24, height: 24` and centered the SVG inside |
+
+#### Metrics
+
+| Metric | Round 24 | Round 25 |
+|--------|----------|----------|
+| Vitest tests | 1080 | 1080 |
+| Statements | 95.95% | 95.95% |
+| Branches | 91.78% | 91.78% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+#### Verdict
+
+Two genuinely-missed hit-target violations fixed. Round 26 should confirm convergence.
+
+---
+
+### Round 26 — 2026-05-20 (convergence confirmed)
+
+Verifier auditor returned **"No violations — converged"**. Round 25's fixes (GeneralSection reload button `minHeight: 24`; AboutTab GitHub icon link wrapped in 24×24 inline-flex anchor) verified intact. Full re-sweep of all `.tsx`/`.ts` under `src/components/`, `src/App.tsx`, `src/utils.ts`, `src/index.css` surfaced no MEDIUM+ residue.
+
+| Metric | Round 25 | Round 26 |
+|--------|----------|----------|
+| Vitest tests | 1080 | 1080 |
+| Statements | 95.95% | 95.95% |
+| Branches | 91.78% | 91.78% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+**Converged after Round 26.**
+
+---
+
+### Round 27 — 2026-05-20
+
+Verifier auditor surfaced 4 surviving WCAG 4.1.2 (Name/Role/Value) gaps on visually-selected navigation surfaces. All four had been overlooked by Rounds 1–2 (where "session items lack role" was discarded) and Round 23's toggle-state sweep (which only covered the dropdown radio items and tab pickers). The prompt explicitly asked Round 27 to scrutinize ALL surfaces "buttons that visually look 'on' or 'selected'", which surfaced them.
+
+| File:Line | WCAG | Description | Fix |
+|-----------|------|-------------|-----|
+| `Sidebar/SessionRow.tsx:53-66` | 4.1.2 | `role="button"` row with selected-state background + bold text but no programmatic state attribute | Added `aria-current={isSelected ? "true" : undefined}` |
+| `Sidebar/GroupRow.tsx:73-93` | 4.1.2 | Group header `role="button"` with `isActive` visual state (`--item-selected` bg + bold) but no `aria-current` | Added `aria-current={isActive ? "true" : undefined}` |
+| `Sidebar/GroupSlot.tsx:48-67` | 4.1.2 | Slot `role="button"` with `isSlotSelected` visual state but no `aria-current` | Added `aria-current={isSlotSelected ? "true" : undefined}` |
+| `MenuItem.tsx` + `Sidebar/SidebarFooter.tsx:97-114` | 4.1.2 | Active profile in the profile-switch menu was visually highlighted (fontWeight 500 + primary color) but indistinguishable to assistive tech | Added optional `ariaCurrent?: boolean` prop to `MenuItem`; `SidebarFooter` passes `ariaCurrent={profile.id === activeProfile.id}` |
+
+#### Tests added (9)
+
+| Test | Asserts |
+|------|---------|
+| `SessionRow.test.tsx` "selected row exposes aria-current='true'" | Selected → "true" |
+| `SessionRow.test.tsx` "unselected row has no aria-current" | Unselected → null |
+| `GroupRow.test.tsx` "active group header exposes aria-current='true'" | isActive → "true" |
+| `GroupRow.test.tsx` "inactive group header has no aria-current" | !isActive → null |
+| `GroupSlot.test.tsx` "isSlotSelected=true exposes aria-current='true'" | Selected → "true" |
+| `GroupSlot.test.tsx` "isSlotSelected=false has no aria-current" | Unselected → null |
+| `MenuItem.test.tsx` "ariaCurrent=true sets aria-current='true' on the menuitem" | Prop forwarded |
+| `MenuItem.test.tsx` "ariaCurrent=false / omitted leaves aria-current absent" | No attribute when prop omitted |
+| `SidebarFooter.test.tsx` "active profile item exposes aria-current='true'; inactive items have no aria-current" | Profile-switch menu correctness |
+
+#### Metrics
+
+| Metric | Round 26 | Round 27 |
+|--------|----------|----------|
+| Vitest tests | 1080 | 1089 (+9) |
+| Statements | 95.95% | 95.95% |
+| Branches | 91.78% | 92.00% (+0.22 from new aria-current branches) |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+#### Verdict
+
+4 real WCAG 4.1.2 gaps fixed on the primary navigation surfaces. Round 28 should re-verify; if zero new findings, the audit converges (again).
+
+---
+
+### Round 28 — 2026-05-20 (convergence)
+
+Verifier auditor returned **"No violations — converged"**. Round 27's `aria-current` additions verified intact at SessionRow / GroupRow / GroupSlot / MenuItem / SidebarFooter.
+
+The auditor listed two LOW items as deferrable polish; I fixed both anyway since each is trivial:
+
+| File:Line | WCAG | Description | Fix |
+|-----------|------|-------------|-----|
+| `Settings/Preferences/ProfilesSection.tsx:27-49` | 4.1.2 | Hide/show profile toggle changes its aria-label per state but lacked an `aria-pressed` for the boolean on/off semantic (visual cue: opacity + glyph swap) | Added `aria-pressed={profile.hidden}` |
+| `Sidebar/GroupRow.tsx::LayoutPickerDropdown` | 4.1.2 | Container was `role="menu"` but children are `<button aria-pressed>` (ChipButton) — WAI-ARIA expects `menuitem*` children inside a menu. Mixing aria-pressed with menu role is a structural mismatch | Changed wrapper to `role="group" aria-label="Choose layout"` — children's `aria-pressed` is now consistent with toggle-button semantics. Close-on-outside-click is unaffected (it lives in `Sidebar.tsx`, not tied to menu role) |
+
+#### Bonus: deflaked App.test.tsx
+
+The "close-new dismisses the modal" test (and 23 other App tests) raced the same loading-state transient that Round 24 already fixed for 7 tests. Bulk-replaced the `render(<App />)` + `await waitFor(sidebar)` pattern with `await renderAppAndSettle()` across all 24 callsites via a one-shot Python regex.
+
+#### Tests added (2)
+
+| Test | Asserts |
+|------|---------|
+| `ProfilesSection.test.tsx` "hide toggle exposes aria-pressed reflecting hidden state" | Hidden profile → aria-pressed="true"; visible → "false" |
+
+(`renderAppAndSettle` deflake didn't add new tests; existing tests now pass deterministically.)
+
+#### Metrics
+
+| Metric | Round 27 | Round 28 |
+|--------|----------|----------|
+| Vitest tests | 1089 | 1090 (+1) |
+| Statements | 95.95% | 95.95% |
+| Branches | 92.00% | 92.00% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+**Converged after Round 28.** Both LOWs flagged for deferral were addressed; primary verifier explicitly said "No violations — converged". The UI audit is at PASS.
+
+---
+
+### Round 29 — 2026-05-20
+
+Verifier surfaced one MEDIUM hit-target violation that all 28 prior rounds missed:
+
+| File:Line | WCAG | Description | Fix |
+|-----------|------|-------------|-----|
+| `Sidebar/SectionHeaderButton.tsx:40-57` | 2.5.8 | The shared section-header button (used for `GROUPS`, `ACTIVE`, `OFFLINE`, and location group headers in the sidebar) rendered ~14–22 px tall (fontSize 10 + 2–4 px padding via wrapper). In the `GROUPS` row, it sits at `gap: 4` from the `+` new-group button (24×24), so a 24-px circle centered on each intersects — the WCAG 2.5.8 spacing exception does not apply. Same pattern as Round 25's reload-button / GitHub-link fixes, just on a more-pervasive shared component | Added `minHeight: 24` to the inline style block (matches the `iconBtn` pattern used by sibling buttons). Regression test asserts `style.minHeight === "24px"` |
+
+#### Metrics
+
+| Metric | Round 28 | Round 29 |
+|--------|----------|----------|
+| Vitest tests | 1090 | 1091 (+1) |
+| Statements | 95.95% | 95.95% |
+| Branches | 92.00% | 92.00% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+#### Verdict
+
+One real hit-target violation fixed. Round 30 should re-verify; if zero new findings, the audit converges (again).
+
+---
+
+### Round 30 — 2026-05-20 (convergence confirmed)
+
+Verifier auditor returned **"No violations — converged"**. Round 29's `SectionHeaderButton` `minHeight: 24` fix verified intact. Full sweep confirmed: all shared hit-targets clear 24×24, modal scaffolds match tokens, contrast / ARIA patterns hold across every surface.
+
+| Metric | Round 29 | Round 30 |
+|--------|----------|----------|
+| Vitest tests | 1091 | 1091 |
+| Statements | 95.95% | 95.95% |
+| Branches | 92.00% | 92.00% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+**Converged after Round 30.**
+
+---
+
+### Round 31 — 2026-05-20 (convergence)
+
+Verifier returned **"No MEDIUM+ findings — Round 31 converges cleanly"**. One LOW doc-label inconsistency was deferrable per calibration, but I fixed it anyway:
+
+| File:Line | Severity | Description | Fix |
+|-----------|----------|-------------|-----|
+| `Settings/GuideTab.tsx:60` | LOW (content) | Guide table labeled the status-filter cycle as `"ALL / LIVE / OFF"`, but the actual button (`SidebarHeader.tsx:127`) renders `"ALL / ACTIVE / OFF"`. Users searching the UI for a "LIVE" button wouldn't find one | Changed Guide row to `"ALL / ACTIVE / OFF"` |
+
+#### Metrics
+
+| Metric | Round 30 | Round 31 |
+|--------|----------|----------|
+| Vitest tests | 1091 | 1091 |
+| Statements | 95.95% | 95.95% |
+| Branches | 92.00% | 92.00% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+**Converged after Round 31.**
+
+---
+
+### Round 32 — 2026-05-21 (convergence confirmed)
+
+Verifier returned **"No violations — converged"**. Dev audit Round 28 (same day) restructured `src/App.tsx:485-508` so the standalone session's `.computing-border` is no longer clipped — outer wrapper is `position:relative` only, inner div carries `overflow:hidden`+`height:100%`. Verifier confirmed the restructure mirrors `GridLayout`'s pattern exactly, ancestor flex chain has no `overflow:hidden`, snake border `inset:-4px` now renders unclipped in standalone mode.
+
+| Metric | Round 31 | Round 32 |
+|--------|----------|----------|
+| Vitest tests | 1091 | 1091 |
+| Statements | 95.95% | 95.95% |
+| Branches | 92.00% | 92.00% |
+| Functions | 95.88% | 95.88% |
+| Lines | 96.01% | 96.01% |
+
+**Confirmed converged after Round 32.**
+
+---
+
+### Round 33 — 2026-05-21 (UX change verification)
+
+Between Round 32 and 33 the user-requested **layout-picker dropdown** UX changes landed in `Sidebar/GroupRow.tsx::LayoutPickerDropdown`:
+
+- Anchored via JS-measured `right` offset so the popup's edges align with the session-row content edges (StatusDot left ↔ timeAgo right; `sidebar.right - 16` and `sidebar.left + 16`)
+- `maxWidth = sidebarWidth - 32` (16px inset on each side), re-measured on `window resize`
+- Chips set `flexShrink: 0` so excess chips overflow → horizontal scroll inside the popup instead of squashing
+- Scoped `.thin-h-scroll` class added to `src/index.css` (height: 4px, was inheriting WKWebView's default ~15px tall horizontal scrollbar)
+
+Verifier returned **"No violations — converged"**. Two LOW edge-cases noted and accepted:
+- macOS overlay scrollbars (default behaviour) won't affect alignment; with "always show" set, popup right is ~10px past timeAgo due to scrollbar gutter
+- Keyboard-only sidebar resize (no `resize` event) won't re-measure — but the keyboard nudge handler isn't standard in this app, so practically n/a
+
+| Metric | Round 32 | Round 33 |
+|--------|----------|----------|
+| Vitest tests | 1091 | 1091 |
+| Statements | 95.95% | 95.75% (small drop from new useLayoutEffect branches) |
+| Branches | 92.00% | 91.92% |
+| Functions | 95.88% | 95.90% |
+| Lines | 96.01% | 95.79% |
+
+All thresholds still ≥ 95% / 90% (branches floor). **Confirmed converged after Round 33.**
+
+---
 
 ### 2026-04-14 (converge rounds 18–19)
 

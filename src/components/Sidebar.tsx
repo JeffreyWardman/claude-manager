@@ -443,6 +443,7 @@ export function Sidebar({
 								unreadSessions={unreadSessions}
 								enabledLayouts={enabledLayouts}
 								groupContextMenuOpen={!!groupContextMenu}
+								sidebarWidth={width}
 								toggleCollapsed={toggleCollapsed}
 								onActivateGroup={onActivateGroup}
 								onActivateGroupAtSlot={onActivateGroupAtSlot}

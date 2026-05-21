@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { SLOT_COUNTS } from "../../groupOps";
 import type { ActivityState } from "../../hooks/usePtyActivity";
 import type { RenameState } from "../../hooks/useRenameState";
@@ -8,6 +9,14 @@ import { CollapseChevron } from "./CollapseChevron";
 import { GroupSlot } from "./GroupSlot";
 import { RenameInput } from "./RenameInput";
 import { iconBtn, mutedHoverHandlers, popoverPanelStyle } from "./styles";
+
+/**
+ * Inset from each sidebar edge that the layout picker popup respects on both
+ * sides. Matches the session row's content inset (4px margin + 12px padding =
+ * 16px), so the popup's edges align with the StatusDot on the left and the
+ * `timeAgo` text on the right.
+ */
+const LAYOUT_PICKER_SIDEBAR_INSET = 16;
 
 interface Props {
 	group: PaneGroup;
@@ -22,6 +31,9 @@ interface Props {
 	unreadSessions: Set<string>;
 	enabledLayouts: PaneLayout[];
 	groupContextMenuOpen: boolean;
+	/** Current sidebar width in CSS px. Forwarded to `LayoutPickerDropdown`
+	 *  so it can size itself against the sidebar instead of probing the DOM. */
+	sidebarWidth: number;
 
 	toggleCollapsed: (key: string) => void;
 	onActivateGroup: (id: string) => void;
@@ -52,6 +64,7 @@ export function GroupRow(props: Props) {
 		unreadSessions,
 		enabledLayouts,
 		groupContextMenuOpen,
+		sidebarWidth,
 		toggleCollapsed,
 		onActivateGroup,
 		onActivateGroupAtSlot,
@@ -73,6 +86,7 @@ export function GroupRow(props: Props) {
 			<div
 				role="button"
 				tabIndex={0}
+				aria-current={isActive ? "true" : undefined}
 				data-drop="group-header"
 				data-group-id={group.id}
 				data-drag="group"
@@ -100,6 +114,13 @@ export function GroupRow(props: Props) {
 					if ((e.key === "Enter" || e.key === " ") && !isRenamingGroup && !groupContextMenuOpen) {
 						e.preventDefault();
 						onActivateGroup(group.id);
+					} else if (
+						!isRenamingGroup &&
+						((e.shiftKey && e.key === "F10") || e.key === "ContextMenu")
+					) {
+						e.preventDefault();
+						const rect = e.currentTarget.getBoundingClientRect();
+						openGroupContextMenu(group.id, rect.left + 8, rect.bottom);
 					}
 				}}
 				onMouseEnter={(e) => {
@@ -132,10 +153,15 @@ export function GroupRow(props: Props) {
 						border: "none",
 						cursor: "pointer",
 						padding: "4px",
+						minHeight: 24,
+						minWidth: 24,
 						color: "var(--text-very-muted)",
 						fontSize: 10,
 						lineHeight: 1,
 						flexShrink: 0,
+						display: "inline-flex",
+						alignItems: "center",
+						justifyContent: "center",
 					}}
 				>
 					<CollapseChevron collapsed={isCollapsedGroup} />
@@ -176,6 +202,8 @@ export function GroupRow(props: Props) {
 							setLayoutPickerGroupId(showLayoutPicker ? null : group.id);
 						}}
 						aria-label={`Change layout for ${group.name}`}
+						aria-haspopup="menu"
+						aria-expanded={showLayoutPicker}
 						title="Change layout"
 						style={{
 							...iconBtn,
@@ -197,11 +225,15 @@ export function GroupRow(props: Props) {
 							enabledLayouts={enabledLayouts}
 							onChangeLayout={onChangeLayout}
 							onClose={() => setLayoutPickerGroupId(null)}
+							sidebarWidth={sidebarWidth}
 						/>
 					)}
 				</div>
 
-				{/* Delete group */}
+				{/* Delete group: hidden by default, revealed on row hover OR on
+				    keyboard focus of the button itself (WCAG 2.4.7 — focus
+				    must be visible even when the surrounding row isn't
+				    hovered). */}
 				<button
 					type="button"
 					onClick={(e) => {
@@ -210,6 +242,7 @@ export function GroupRow(props: Props) {
 					}}
 					aria-label={`Delete group ${group.name}`}
 					title="Remove group"
+					className="group-row-delete-btn"
 					style={{
 						...iconBtn,
 						fontSize: 13,
@@ -222,6 +255,14 @@ export function GroupRow(props: Props) {
 						e.currentTarget.style.color = "var(--danger)";
 					}}
 					onMouseLeave={(e) => {
+						e.currentTarget.style.opacity = "0";
+						e.currentTarget.style.color = "var(--text-very-muted)";
+					}}
+					onFocus={(e) => {
+						e.currentTarget.style.opacity = "1";
+						e.currentTarget.style.color = "var(--danger)";
+					}}
+					onBlur={(e) => {
 						e.currentTarget.style.opacity = "0";
 						e.currentTarget.style.color = "var(--text-very-muted)";
 					}}
@@ -267,6 +308,7 @@ interface LayoutPickerProps {
 	enabledLayouts: PaneLayout[];
 	onChangeLayout: (id: string, layout: PaneLayout) => void;
 	onClose: () => void;
+	sidebarWidth: number;
 }
 
 function LayoutPickerDropdown({
@@ -274,22 +316,59 @@ function LayoutPickerDropdown({
 	enabledLayouts,
 	onChangeLayout,
 	onClose,
+	sidebarWidth,
 }: LayoutPickerProps) {
 	const occupied = group.slots.filter(Boolean).length;
+	const dropdownRef = useRef<HTMLDivElement>(null);
+	const [rightOffset, setRightOffset] = useState<number>(0);
+
+	// Position + size the popup so its edges align with the session row's
+	// content edges (StatusDot left ↔ timeAgo right). Session rows use
+	// `margin: 0 4px` + `padding: 0 12px` → 16px inset on each side, which
+	// matches `LAYOUT_PICKER_SIDEBAR_INSET`. The popup's natural anchor
+	// (`right: 0` of the layout-button wrapper) would put the right edge well
+	// inside that line, so shift it outward via a negative `right` value.
+	// `sidebarWidth` is forwarded from `Sidebar`, so sidebar resizes
+	// re-render this component automatically — no DOM traversal or window
+	// resize listener needed.
+	useLayoutEffect(() => {
+		const node = dropdownRef.current;
+		const parent = node?.parentElement;
+		if (!node || !parent) {
+			return;
+		}
+		const parentRect = parent.getBoundingClientRect();
+		// Sidebar always starts at viewport-left=0, so `sidebar.right` in
+		// viewport coords equals `sidebarWidth`. Target is the popup's
+		// right edge in viewport coords:
+		const target = sidebarWidth - LAYOUT_PICKER_SIDEBAR_INSET;
+		// CSS `right: X` means element.right = parent.right - X. To place
+		// the popup's right edge at `target`, set X = parent.right - target.
+		// This is typically negative (popup extends past its parent's right).
+		setRightOffset(parentRect.right - target);
+	}, [sidebarWidth]);
+
+	const maxWidth = Math.max(0, sidebarWidth - LAYOUT_PICKER_SIDEBAR_INSET * 2);
+
+	// `role="group"` rather than `role="menu"`: children are toggle-style
+	// `<button aria-pressed>` chips, not `menuitem`-shaped items.
 	return (
 		<div
-			role="menu"
+			ref={dropdownRef}
+			role="group"
+			aria-label="Choose layout"
+			className="thin-h-scroll"
 			onMouseDown={(e) => e.stopPropagation()}
 			style={{
 				...popoverPanelStyle,
 				position: "absolute",
 				top: "calc(100% + 4px)",
-				right: 0,
+				right: rightOffset,
 				zIndex: 100,
 				padding: "4px",
 				display: "flex",
 				gap: 4,
-				maxWidth: "calc(100vw - 40px)",
+				maxWidth,
 				overflowX: "auto",
 			}}
 		>
@@ -314,6 +393,9 @@ function LayoutPickerDropdown({
 							flexDirection: "column",
 							alignItems: "center",
 							gap: 4,
+							// Without this, chips squash to fit instead of triggering
+							// `overflowX: auto` on the popup parent.
+							flexShrink: 0,
 						}}
 					>
 						<LayoutIcon layout={l} />

@@ -47,4 +47,18 @@ describe("LayoutsSection", () => {
 		fireEvent.click(screen.getByRole("button", { name: /1x1/ }));
 		expect(onChange).not.toHaveBeenCalled();
 	});
+
+	test("each tile exposes aria-pressed matching enabled state", () => {
+		render(<LayoutsSection enabledLayouts={["1x1", "2x1"]} onChangeEnabledLayouts={() => {}} />);
+		const enabledTile = screen.getByRole("button", { name: /Layout 2x1/ });
+		expect(enabledTile.getAttribute("aria-pressed")).toBe("true");
+		const disabledTile = screen.getByRole("button", { name: /Layout 2x2/ });
+		expect(disabledTile.getAttribute("aria-pressed")).toBe("false");
+	});
+
+	test("1x1 tile is announced as aria-disabled (always-on)", () => {
+		render(<LayoutsSection enabledLayouts={["1x1"]} onChangeEnabledLayouts={() => {}} />);
+		const lockedTile = screen.getByRole("button", { name: /Layout 1x1 \(always enabled\)/ });
+		expect(lockedTile.getAttribute("aria-disabled")).toBe("true");
+	});
 });

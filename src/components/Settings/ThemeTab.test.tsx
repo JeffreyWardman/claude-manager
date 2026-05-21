@@ -45,7 +45,7 @@ describe("ThemeTab", () => {
 			/>,
 		);
 		expect(screen.getByLabelText("Search themes")).toBeDefined();
-		expect(screen.getByRole("listbox", { name: "Theme list" })).toBeDefined();
+		expect(screen.getByRole("group", { name: "Themes" })).toBeDefined();
 		expect(screen.getByText("Alpha Dark")).toBeDefined();
 	});
 
@@ -107,7 +107,7 @@ describe("ThemeTab", () => {
 				clearPreview={clearPreview}
 			/>,
 		);
-		fireEvent.mouseLeave(screen.getByRole("listbox", { name: "Theme list" }));
+		fireEvent.mouseLeave(screen.getByRole("group", { name: "Themes" }));
 		expect(clearPreview).toHaveBeenCalled();
 	});
 
@@ -122,5 +122,21 @@ describe("ThemeTab", () => {
 			/>,
 		);
 		expect(screen.getByText("✓")).toBeDefined();
+	});
+
+	test("theme cards expose aria-pressed reflecting selected state", () => {
+		render(
+			<ThemeTab
+				theme={darkA}
+				allThemes={[darkA, lightA]}
+				setThemeId={vi.fn()}
+				previewTheme={vi.fn()}
+				clearPreview={vi.fn()}
+			/>,
+		);
+		const active = screen.getByRole("button", { name: /Theme: Alpha Dark \(selected\)/ });
+		expect(active.getAttribute("aria-pressed")).toBe("true");
+		const inactive = screen.getByRole("button", { name: /^Theme: Alpha Light$/ });
+		expect(inactive.getAttribute("aria-pressed")).toBe("false");
 	});
 });

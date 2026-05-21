@@ -38,7 +38,15 @@ export function AboutTab() {
 						import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(REPO_URL));
 					}}
 					aria-label="GitHub repository"
-					style={{ color: "var(--text-muted)", lineHeight: 1, cursor: "pointer" }}
+					style={{
+						color: "var(--text-muted)",
+						cursor: "pointer",
+						display: "inline-flex",
+						alignItems: "center",
+						justifyContent: "center",
+						width: 24,
+						height: 24,
+					}}
 					onMouseEnter={(e) => {
 						e.currentTarget.style.color = "var(--text-primary)";
 					}}

@@ -209,6 +209,21 @@ async function flush(times = 6): Promise<void> {
 	}
 }
 
+/**
+ * Render <App /> and settle the initial profile-discovery → configDir-change
+ * → useSessions-loading flip. Without the second flush, tests race against
+ * the transient loading=true state that briefly unmounts the sidebar after
+ * profiles arrive.
+ */
+async function renderAppAndSettle() {
+	const result = render(<App />);
+	await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+	await act(async () => {
+		await flush();
+	});
+	return result;
+}
+
 beforeEach(() => {
 	memStore.clear();
 	invokeMock.mockReset();
@@ -249,29 +264,25 @@ describe("App - loading state", () => {
 
 describe("App - main shell", () => {
 	test("renders sidebar and grid layout once loaded", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		expect(screen.getByTestId("grid-layout")).toBeTruthy();
 	});
 
 	test("opens settings modal", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		expect(screen.getByTestId("settings-modal")).toBeTruthy();
 	});
 
 	test("closes settings modal", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		fireEvent.click(screen.getByText("close-settings"));
 		expect(screen.queryByTestId("settings-modal")).toBeNull();
 	});
 
 	test("opens command palette", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-palette"));
 		expect(screen.getByTestId("palette")).toBeTruthy();
 		fireEvent.click(screen.getByText("close-palette"));
@@ -279,8 +290,7 @@ describe("App - main shell", () => {
 	});
 
 	test("opens new-session modal and confirms creates pty (renders TerminalPane)", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-new-session"));
 		expect(screen.getByTestId("new-session-modal")).toBeTruthy();
 		await act(async () => {
@@ -296,8 +306,7 @@ describe("App - main shell", () => {
 	});
 
 	test("refresh button triggers another get_sessions invoke", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		invokeMock.mockClear();
 		await act(async () => {
 			fireEvent.click(screen.getByText("refresh"));
@@ -322,8 +331,7 @@ describe("App - profile switching via URL param", () => {
 			return Promise.resolve();
 		});
 		window.history.replaceState(null, "", "/?profile=p2");
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -336,8 +344,7 @@ describe("App - profile switching via URL param", () => {
 
 describe("App - global new-session shortcut", () => {
 	test("'global-new-session' listener opens the new-session modal", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		// Wait for the dynamic-import-driven listen() to register.
 		await act(async () => {
 			await flush(15);
@@ -399,8 +406,7 @@ describe("App - conversation search", () => {
 
 describe("App - settings open and resume after close", () => {
 	test("opens and closes the settings modal via callbacks", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		expect(screen.getByTestId("settings-modal")).toBeTruthy();
 		fireEvent.click(screen.getByText("close-settings"));
@@ -410,16 +416,14 @@ describe("App - settings open and resume after close", () => {
 
 describe("App - settings prop callbacks", () => {
 	test("onChangeEnabledLayouts persists to localStorage", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		fireEvent.click(screen.getByText("set-layouts"));
 		expect(memStore.get("enabled-layouts")).toContain("2x2");
 	});
 
 	test("onChangeHideStale writes both keys", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		fireEvent.click(screen.getByText("set-hide-stale"));
 		expect(memStore.get("hide-stale-enabled")).toBe("true");
@@ -427,8 +431,7 @@ describe("App - settings prop callbacks", () => {
 	});
 
 	test("onChangeHideOld writes both keys", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		fireEvent.click(screen.getByText("set-hide-old"));
 		expect(memStore.get("hide-old-enabled")).toBe("true");
@@ -436,16 +439,14 @@ describe("App - settings prop callbacks", () => {
 	});
 
 	test("onChangeMaxSessions persists", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		fireEvent.click(screen.getByText("set-max"));
 		expect(memStore.get("max-sessions")).toBe("123");
 	});
 
 	test("onReloadActiveSessions does not crash even with no active sessions", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		await act(async () => {
 			fireEvent.click(screen.getByText("reload-active"));
@@ -455,8 +456,7 @@ describe("App - settings prop callbacks", () => {
 	});
 
 	test("onSaveProfiles invokes save_profile_config and updates active profile", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		invokeMock.mockClear();
 		await act(async () => {
@@ -467,16 +467,7 @@ describe("App - settings prop callbacks", () => {
 	});
 
 	test("onRefreshProfiles re-invokes discover_profiles", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
-		// Settle: the first sidebar render can happen with `configDir=""` (no
-		// profile yet); a follow-up `discover_profiles` resolution flips
-		// `configDir`, which retriggers `useSessions` → loading=true → sidebar
-		// unmounts briefly. Without this flush the next `getByText` races that
-		// transient.
-		await act(async () => {
-			await flush();
-		});
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-settings"));
 		invokeMock.mockClear();
 		await act(async () => {
@@ -519,8 +510,7 @@ describe("App - command palette callbacks", () => {
 				{ id: "g2", name: "G2", layout: "1x1", slots: ["s1"] },
 			]),
 		);
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -559,8 +549,7 @@ describe("App - command palette callbacks", () => {
 			"pane-groups:/p",
 			JSON.stringify([{ id: "g1", name: "G1", layout: "1x1", slots: ["s1"] }]),
 		);
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -570,8 +559,7 @@ describe("App - command palette callbacks", () => {
 	});
 
 	test("open-search opens the conversation search modal", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-palette"));
 		fireEvent.click(screen.getByText("open-search"));
 		expect(screen.getByTestId("conversation-search")).toBeTruthy();
@@ -580,8 +568,7 @@ describe("App - command palette callbacks", () => {
 
 describe("App - new session modal callbacks", () => {
 	test("close-new dismisses the modal", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		fireEvent.click(screen.getByText("open-new-session"));
 		fireEvent.click(screen.getByText("close-new"));
 		expect(screen.queryByTestId("new-session-modal")).toBeNull();
@@ -617,8 +604,7 @@ describe("App - standalone session selection", () => {
 
 	test("selectSession on session not in any group sets standalone, renders MainPane", async () => {
 		withSessions();
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -637,8 +623,7 @@ describe("App - standalone session selection", () => {
 			"pane-groups:/p",
 			JSON.stringify([{ id: "ga", name: "G", layout: "1x1", slots: ["free-1"] }]),
 		);
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -675,8 +660,7 @@ describe("App - standalone session selection", () => {
 			}
 			return Promise.resolve();
 		});
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -726,8 +710,7 @@ describe("App - standalone session selection", () => {
 			}
 			return Promise.resolve();
 		});
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -770,24 +753,21 @@ describe("App - profile + storage edge cases", () => {
 			}
 			return Promise.resolve();
 		});
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		const calls = invokeMock.mock.calls.filter((c) => c[0] === "get_sessions");
 		expect(calls.some((c) => c[1].configDir === "")).toBe(true);
 	});
 
 	test("legacy max-offline-sessions key is read as fallback", async () => {
 		memStore.set("max-offline-sessions", "77");
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		const calls = invokeMock.mock.calls.filter((c) => c[0] === "get_sessions");
 		expect(calls.some((c) => c[1].maxSessions === 77)).toBe(true);
 	});
 
 	test("saved enabledLayouts override defaults", async () => {
 		memStore.set("enabled-layouts", JSON.stringify(["1x1"]));
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		// Sidebar received enabledLayouts via prop; assert via sidebarProps.
 		const layouts = sidebarProps.enabledLayouts as string[];
 		expect(layouts).toEqual(["1x1"]);
@@ -822,8 +802,7 @@ describe("App - profile + storage edge cases", () => {
 			"pane-groups:/p",
 			JSON.stringify([{ id: "g1", name: "G1", layout: "1x1", slots: ["s1"] }]),
 		);
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -842,8 +821,7 @@ describe("App - profile + storage edge cases", () => {
 		});
 		// activeGroupId points to a non-existent group.
 		memStore.set("active-group-id:/p", "ghost");
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			await flush();
 		});
@@ -853,8 +831,7 @@ describe("App - profile + storage edge cases", () => {
 
 describe("App - sidebar visibility toggle", () => {
 	test("Cmd+B hides the sidebar", async () => {
-		render(<App />);
-		await waitFor(() => expect(screen.getByTestId("sidebar")).toBeTruthy());
+		await renderAppAndSettle();
 		await act(async () => {
 			window.dispatchEvent(
 				new KeyboardEvent("keydown", {

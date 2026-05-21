@@ -97,6 +97,16 @@ describe("SessionRow - rendering", () => {
 		expect(screen.getByRole("status")).toBeTruthy();
 	});
 
+	test("selected row exposes aria-current='true'", () => {
+		renderRow({ isSelected: true });
+		expect(screen.getByRole("button").getAttribute("aria-current")).toBe("true");
+	});
+
+	test("unselected row has no aria-current", () => {
+		renderRow({ isSelected: false });
+		expect(screen.getByRole("button").getAttribute("aria-current")).toBeNull();
+	});
+
 	test("registerRef is invoked with sessionId on mount", () => {
 		const registerRef = vi.fn();
 		renderRow({ registerRef });
@@ -170,6 +180,34 @@ describe("SessionRow - interactions", () => {
 		renderRow({ onContextMenu });
 		fireEvent.contextMenu(screen.getByRole("button"), { clientX: 50, clientY: 80 });
 		expect(onContextMenu).toHaveBeenCalledWith("s1", 50, 80);
+	});
+
+	test("Shift+F10 opens context menu anchored at row's bottom-left", () => {
+		const onContextMenu = vi.fn();
+		renderRow({ onContextMenu });
+		const row = screen.getByRole("button");
+		row.getBoundingClientRect = () =>
+			({ left: 100, bottom: 200, top: 168, right: 300, width: 200, height: 32 }) as DOMRect;
+		fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+		expect(onContextMenu).toHaveBeenCalledWith("s1", 108, 200);
+	});
+
+	test("ContextMenu key opens context menu (keyboard alternative)", () => {
+		const onContextMenu = vi.fn();
+		renderRow({ onContextMenu });
+		const row = screen.getByRole("button");
+		row.getBoundingClientRect = () =>
+			({ left: 0, bottom: 32, top: 0, right: 200, width: 200, height: 32 }) as DOMRect;
+		fireEvent.keyDown(row, { key: "ContextMenu" });
+		expect(onContextMenu).toHaveBeenCalledWith("s1", 8, 32);
+	});
+
+	test("Shift+F10 is a no-op while renaming", () => {
+		const onContextMenu = vi.fn();
+		const rename = makeRename({ id: "s1", value: "x" });
+		renderRow({ rename, onContextMenu });
+		fireEvent.keyDown(screen.getByRole("button"), { key: "F10", shiftKey: true });
+		expect(onContextMenu).not.toHaveBeenCalled();
 	});
 
 	test("hover swaps the background to hover when not selected", () => {

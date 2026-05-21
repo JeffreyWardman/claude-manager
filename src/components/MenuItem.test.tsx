@@ -64,4 +64,18 @@ describe("MenuItem", () => {
 		const btn = screen.getByRole("menuitem", { name: "X" });
 		expect((btn as HTMLButtonElement).style.color).toBe("red");
 	});
+
+	test("ariaCurrent=true sets aria-current='true' on the menuitem", () => {
+		render(
+			<MenuItem onClick={() => {}} ariaCurrent>
+				Active
+			</MenuItem>,
+		);
+		expect(screen.getByRole("menuitem").getAttribute("aria-current")).toBe("true");
+	});
+
+	test("ariaCurrent=false / omitted leaves aria-current absent", () => {
+		render(<MenuItem onClick={() => {}}>Inactive</MenuItem>);
+		expect(screen.getByRole("menuitem").getAttribute("aria-current")).toBeNull();
+	});
 });

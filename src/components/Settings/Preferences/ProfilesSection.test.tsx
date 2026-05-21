@@ -82,4 +82,23 @@ describe("ProfilesSection", () => {
 		expect(screen.queryByText("HIDDEN")).toBeNull();
 		expect(screen.getByRole("button", { name: "Rescan directories" })).toBeDefined();
 	});
+
+	test("hide toggle exposes aria-pressed reflecting hidden state", () => {
+		render(
+			<ProfilesSection
+				profiles={[
+					{ id: "v", name: "Vis", path: "/v", hidden: false },
+					{ id: "h", name: "Hid", path: "/h", hidden: true },
+				]}
+				onSaveProfiles={() => {}}
+				onRefreshProfiles={() => {}}
+			/>,
+		);
+		expect(screen.getByRole("button", { name: "Hide profile" }).getAttribute("aria-pressed")).toBe(
+			"false",
+		);
+		expect(screen.getByRole("button", { name: "Show profile" }).getAttribute("aria-pressed")).toBe(
+			"true",
+		);
+	});
 });
