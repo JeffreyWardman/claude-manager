@@ -1,3 +1,14 @@
+## v0.4.0 (2026-05-25)
+
+### Feat
+
+- reload with skip permissions as per toggle box on change
+
+### Refactor
+
+- ui improvements
+- significant code refactor improvements
+
 ## v0.3.2 (2026-05-12)
 
 ### Fix
