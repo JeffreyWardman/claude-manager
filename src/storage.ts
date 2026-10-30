@@ -22,7 +22,6 @@ export const StorageKeys = {
 	defaultShell: "default-shell",
 	ignorePatterns: "ignore-patterns",
 	maxSessions: "max-sessions",
-	maxOfflineSessionsLegacy: "max-offline-sessions",
 	hideStaleEnabled: "hide-stale-enabled",
 	hideStaleMinMessages: "hide-stale-min-messages",
 	hideOldEnabled: "hide-old-enabled",
@@ -36,9 +35,6 @@ export const StorageKeys = {
 	theme: "cm-theme",
 	themeBgMain: "cm-bg-main",
 	themeBgSidebar: "cm-bg-sidebar",
-
-	// Legacy unscoped key (migration source only)
-	paneGroupsLegacy: "pane-groups",
 } as const;
 
 /** Per-profile key for pane-groups state. */
@@ -144,19 +140,10 @@ export function removeKey(key: string): void {
 	localStorage.removeItem(key);
 }
 
-/**
- * Load the pane-groups state for a profile. Falls back to the legacy unscoped
- * key on first read so existing users don't lose their layout when profiles
- * were introduced.
- */
+/** Load the pane-groups state for a profile. */
 export function loadGroups(profilePath: string): PaneGroup[] {
 	const isArray = (v: unknown): v is PaneGroup[] => Array.isArray(v);
-	const groups = readJSON<PaneGroup[]>(groupsKey(profilePath), [], isArray);
-	if (groups.length === 0 && profilePath) {
-		// One-time migration from the pre-profile unscoped key.
-		return readJSON<PaneGroup[]>(StorageKeys.paneGroupsLegacy, [], isArray);
-	}
-	return groups;
+	return readJSON<PaneGroup[]>(groupsKey(profilePath), [], isArray);
 }
 
 /** Persist the pane-groups state for a profile. */

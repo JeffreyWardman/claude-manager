@@ -115,6 +115,9 @@ fn build_claude_command(
     let shell = std::env::var("SHELL").unwrap_or_else(|_| String::from("/bin/sh"));
     let mut cmd_builder = CommandBuilder::new(&shell);
     cmd_builder.args(["-l", "-c", &claude_cmd]);
+    if let Some(path) = crate::shell_env::login_path() {
+        cmd_builder.env("PATH", path);
+    }
     for (key, val) in read_profile_env_vars(config_dir) {
         cmd_builder.env(key, val);
     }

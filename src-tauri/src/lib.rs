@@ -6,6 +6,8 @@ mod profiles;
 mod pty_manager;
 mod search;
 mod sessions;
+#[cfg(not(target_os = "windows"))]
+mod shell_env;
 mod utils;
 
 use tauri::{Emitter, Manager};
@@ -38,6 +40,8 @@ pub fn run() {
                 app.global_shortcut().register(shortcut)?;
             }
 
+            #[cfg(not(target_os = "windows"))]
+            shell_env::warm_up();
             app.manage(pty_manager::PtyState::new());
             app.manage::<search::SearchIndexState>(std::sync::Mutex::new(
                 std::collections::HashMap::new(),

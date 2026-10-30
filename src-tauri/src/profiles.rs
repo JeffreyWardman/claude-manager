@@ -12,11 +12,7 @@ pub struct Profile {
 }
 
 fn profiles_path() -> Option<PathBuf> {
-    dirs_next::home_dir().map(|h| {
-        h.join(".config")
-            .join("claude-manager")
-            .join("profiles.json")
-    })
+    crate::utils::manager_config_dir().map(|d| d.join("profiles.json"))
 }
 
 fn load_saved_profiles() -> Vec<Profile> {

@@ -10,7 +10,6 @@ import {
 	readPositiveNumber,
 	readString,
 	removeKey,
-	StorageKeys,
 	writeBool,
 	writeGroups,
 	writeJSON,
@@ -215,17 +214,5 @@ describe("loadGroups / writeGroups", () => {
 	test("returns empty array when stored value is not an array", () => {
 		writeJSON(groupsKey("/p"), { not: "an array" });
 		expect(loadGroups("/p")).toEqual([]);
-	});
-
-	test("falls back to legacy unscoped key when profile has none", () => {
-		writeJSON(StorageKeys.paneGroupsLegacy, [sampleGroup]);
-		expect(loadGroups("/p")).toHaveLength(1);
-	});
-
-	test("does NOT use legacy key when profile path is empty", () => {
-		// In the empty-profile case, groupsKey("") is also "pane-groups" —
-		// loadGroups reads it directly, so the legacy migration is a no-op.
-		writeJSON(StorageKeys.paneGroupsLegacy, [sampleGroup]);
-		expect(loadGroups("")).toHaveLength(1);
 	});
 });

@@ -61,10 +61,9 @@ function AppInner() {
 		visibleProfiles.find((p) => p.id === activeProfileId) ?? visibleProfiles[0] ?? null;
 	const configDir = activeProfile?.path ?? "";
 
-	const [maxSessions, setMaxSessions] = useState(() => {
-		const fromLegacy = readPositiveNumber(StorageKeys.maxOfflineSessionsLegacy, 0);
-		return readPositiveNumber(StorageKeys.maxSessions, fromLegacy > 0 ? fromLegacy : 50);
-	});
+	const [maxSessions, setMaxSessions] = useState(() =>
+		readPositiveNumber(StorageKeys.maxSessions, 50),
+	);
 	const { sessions, loading, refresh } = useSessions(configDir, maxSessions);
 	const [unreadSessions, setUnreadSessions] = useState<Set<string>>(new Set());
 	const clearUnread = useCallback((id: string) => {

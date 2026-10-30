@@ -21,26 +21,7 @@ fn metadata_path() -> Option<PathBuf> {
 }
 
 pub fn load() -> MetadataStore {
-    let new_path = metadata_path();
-    if let Some(ref new) = new_path {
-        if !new.exists() {
-            if let Some(old) = dirs_next::home_dir()
-                .map(|h| h.join(".claude").join("manager").join("metadata.json"))
-            {
-                if old.exists() {
-                    if let Some(parent) = new.parent() {
-                        let _ = fs::create_dir_all(parent);
-                    }
-                    let _ = fs::copy(&old, new);
-                }
-            }
-        }
-    }
-
-    if let Some(path) = new_path {
-        return load_from(&path);
-    }
-    MetadataStore::default()
+    metadata_path().map(|p| load_from(&p)).unwrap_or_default()
 }
 
 pub(crate) fn load_from(path: &Path) -> MetadataStore {

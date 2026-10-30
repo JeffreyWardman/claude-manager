@@ -8,8 +8,12 @@ Tauri 2 desktop app: Rust backend + React/TypeScript frontend.
 - **Backend**: Rust with Tauri 2, portable-pty for PTY management
 - **State**: localStorage for UI state (groups, layouts, preferences). No database.
 - **Sessions**: Discovered from `~/.claude/sessions/*.json` (pid files) and `~/.claude/projects/*/*.jsonl` (conversation files)
-- **Metadata**: `~/.claude/manager/metadata.json` for display names, archive state, pending renames
-- **Lockfiles**: `~/.claude/manager/locks/{id}.lock` prevents two windows resuming the same session
+- **App data dir**: `~/.config/claude-manager/` (`utils::manager_config_dir()`) — always resolve
+  paths through it, never hardcode
+  - `metadata.json` for display names, archive state, pending renames
+  - `locks/{id}.lock` prevents two windows resuming the same session
+  - `profiles.json`, `themes/`
+- **Search index**: per profile, `<profile config dir>/manager/search-index.json`
 
 ## Key files
 
@@ -31,6 +35,7 @@ src-tauri/src/pty_manager.rs PTY lifecycle, lockfiles, session-changed events
 src-tauri/src/sessions.rs   Session discovery from Claude Code files
 src-tauri/src/commands.rs    Tauri IPC commands (themes, windows, sound)
 src-tauri/src/metadata.rs   Local metadata store (rename, archive, delete)
+src-tauri/src/shell_env.rs  Resolves login-shell PATH so `claude` is found when launched from Finder
 ```
 
 ## Activity detection & dock badge

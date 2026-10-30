@@ -16,7 +16,7 @@ Creating a new session involves a multi-step handoff between frontend and backen
 
 2. **`pty_spawn` in Rust** (`pty_manager.rs`):
    - Validates the ID (alphanumeric + hyphens only)
-   - Acquires a lockfile at `~/.claude/manager/locks/{id}.lock`
+   - Acquires a lockfile at `~/.config/claude-manager/locks/{id}.lock`
    - Opens a PTY via `portable-pty`, spawns `$SHELL -l -c "claude"` with the given cwd
    - Spawns a reader thread that:
      - On first output, emits `sessions-changed` at 1s and 3s delays (gives Claude time

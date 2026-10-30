@@ -758,13 +758,6 @@ describe("App - profile + storage edge cases", () => {
 		expect(calls.some((c) => c[1].configDir === "")).toBe(true);
 	});
 
-	test("legacy max-offline-sessions key is read as fallback", async () => {
-		memStore.set("max-offline-sessions", "77");
-		await renderAppAndSettle();
-		const calls = invokeMock.mock.calls.filter((c) => c[0] === "get_sessions");
-		expect(calls.some((c) => c[1].maxSessions === 77)).toBe(true);
-	});
-
 	test("saved enabledLayouts override defaults", async () => {
 		memStore.set("enabled-layouts", JSON.stringify(["1x1"]));
 		await renderAppAndSettle();
