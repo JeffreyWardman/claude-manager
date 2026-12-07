@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef } from "react";
 
 /**
@@ -7,7 +8,7 @@ import { useEffect, useRef } from "react";
  * transition; the listener is torn down on unmount.
  *
  * Seeded from `document.hasFocus()` so the initial value is correct even if
- * the user Cmd+Tabs away before the async Tauri-window import resolves.
+ * the user Cmd+Tabs away before the async `onFocusChanged` registration resolves.
  */
 export function useWindowFocus(onChange?: (focused: boolean) => void): {
 	focusedRef: React.RefObject<boolean>;
@@ -19,26 +20,21 @@ export function useWindowFocus(onChange?: (focused: boolean) => void): {
 	useEffect(() => {
 		let cancelled = false;
 		let unlisten: (() => void) | null = null;
-		import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
-			if (cancelled) {
-				return;
-			}
-			getCurrentWindow()
-				.onFocusChanged(({ payload: focused }) => {
-					if (cancelled) {
-						return;
-					}
-					focusedRef.current = focused;
-					onChangeRef.current?.(focused);
-				})
-				.then((fn) => {
-					if (cancelled) {
-						fn();
-					} else {
-						unlisten = fn;
-					}
-				});
-		});
+		getCurrentWindow()
+			.onFocusChanged(({ payload: focused }) => {
+				if (cancelled) {
+					return;
+				}
+				focusedRef.current = focused;
+				onChangeRef.current?.(focused);
+			})
+			.then((fn) => {
+				if (cancelled) {
+					fn();
+				} else {
+					unlisten = fn;
+				}
+			});
 		return () => {
 			cancelled = true;
 			unlisten?.();

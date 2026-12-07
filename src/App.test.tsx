@@ -521,6 +521,40 @@ describe("App - command palette callbacks", () => {
 		expect(stored[0].id).toBe("g2");
 	});
 
+	test("grouped sessions bypass sidebar filters", async () => {
+		const old = {
+			pid: 0,
+			session_id: "old",
+			cwd: "/x",
+			project_name: "p",
+			started_at: 1_000,
+			last_modified: 1_000,
+			status: "offline",
+			display_name: null,
+			git_branch: null,
+			pending_rename: null,
+			message_count: 0,
+		};
+		invokeMock.mockImplementation((cmd: string) => {
+			if (cmd === "discover_profiles") {
+				return Promise.resolve([{ id: "p1", name: "Default", path: "/p" }]);
+			}
+			if (cmd === "get_sessions") {
+				return Promise.resolve([old, { ...old, session_id: "loose" }]);
+			}
+			return Promise.resolve();
+		});
+		memStore.set("hide-old-enabled", "true");
+		memStore.set(
+			"pane-groups:/p",
+			JSON.stringify([{ id: "g1", name: "G1", layout: "1x1", slots: ["old"] }]),
+		);
+		await renderAppAndSettle();
+		const ids = (sidebarProps.sessions as { session_id: string }[]).map((s) => s.session_id);
+		expect(ids).toEqual(["old"]);
+		expect(JSON.parse(memStore.get("pane-groups:/p") ?? "[]")[0].slots).toEqual(["old"]);
+	});
+
 	test("delete-all-groups wipes the groups list", async () => {
 		invokeMock.mockImplementation((cmd: string) => {
 			if (cmd === "discover_profiles") {

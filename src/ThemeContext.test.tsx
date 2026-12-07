@@ -37,7 +37,7 @@ beforeEach(() => {
 	memStore.clear();
 	invokeMock.mockReset();
 	invokeMock.mockResolvedValue([]);
-	showMock.mockReset();
+	showMock.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {

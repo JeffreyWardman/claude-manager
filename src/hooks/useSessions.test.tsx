@@ -60,9 +60,37 @@ describe("useSessions", () => {
 		await act(async () => {
 			await flush();
 		});
-		expect(invokeMock).toHaveBeenCalledWith("get_sessions", { configDir: "/p", maxSessions: 50 });
+		expect(invokeMock).toHaveBeenCalledWith("get_sessions", {
+			configDir: "/p",
+			maxSessions: 50,
+			keepIds: [],
+		});
 		expect(result.current.sessions).toEqual([makeSession("a")]);
 		expect(result.current.loading).toBe(false);
+	});
+
+	test("sends grouped session ids for the requested profile as keepIds", async () => {
+		// Grouped sessions must be exempt from the backend cap, or the group
+		// prune in App.tsx drops them once newer sessions push them out.
+		localStorage.setItem(
+			"pane-groups:/p",
+			JSON.stringify([{ id: "g", name: "G", layout: "2x1", slots: ["s1", null] }]),
+		);
+		localStorage.setItem(
+			"pane-groups:/other",
+			JSON.stringify([{ id: "h", name: "H", layout: "1x1", slots: ["s9"] }]),
+		);
+		invokeMock.mockResolvedValue([]);
+		renderHook(() => useSessions("/p", 50));
+		await act(async () => {
+			await flush();
+		});
+		expect(invokeMock).toHaveBeenCalledWith("get_sessions", {
+			configDir: "/p",
+			maxSessions: 50,
+			keepIds: ["s1"],
+		});
+		localStorage.clear();
 	});
 
 	test("polls every 3 seconds", async () => {

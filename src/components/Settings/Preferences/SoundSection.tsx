@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { isSystemSound, soundsForPlatform } from "../../../sounds";
 import { StorageKeys, writeBool, writeString } from "../../../storage";
 import { pathBasename } from "../../../utils";
@@ -92,9 +92,7 @@ export function SoundSection({
 								if (typeof path === "string") {
 									setNotifSoundPath(path);
 									writeString(StorageKeys.notifSoundPath, path);
-									import("@tauri-apps/api/core").then(({ convertFileSrc }) => {
-										new Audio(convertFileSrc(path)).play().catch(() => {});
-									});
+									new Audio(convertFileSrc(path)).play().catch(() => {});
 								}
 							}}
 							style={{

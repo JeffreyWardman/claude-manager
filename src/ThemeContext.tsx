@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
 	createContext,
 	type ReactNode,
@@ -93,8 +94,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		applyTheme(theme);
 		// Show window after theme is applied (new windows start hidden to prevent flash)
-		import("@tauri-apps/api/window")
-			.then(({ getCurrentWindow }) => getCurrentWindow().show())
+		getCurrentWindow()
+			.show()
 			.catch(() => {});
 	}, [theme]);
 

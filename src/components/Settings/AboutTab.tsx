@@ -9,6 +9,7 @@ export function AboutTab() {
 			style={{
 				flex: 1,
 				overflowY: "auto",
+				paddingRight: 12,
 				color: "var(--text-secondary)",
 				fontSize: 12,
 				lineHeight: 1.6,

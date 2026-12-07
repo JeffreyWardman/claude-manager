@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	addToGroup,
 	dropToGroupSlot,
+	groupedSessionIds,
 	pruneUnknownSlots,
 	removeFromGroup,
 	removeFromSlot,
@@ -353,6 +354,20 @@ describe("addToGroup layout expansion edge cases", () => {
 		// B expanded to 2x1 and now has s3 and s1
 		expect(result.find((g) => g.id === "B")!.layout).toBe("2x1");
 		expect(slots(result.find((g) => g.id === "B")!)).toEqual(["s3", "s1"]);
+	});
+});
+
+// ─── groupedSessionIds ─────────────────────────────────────────────────────
+
+describe("groupedSessionIds", () => {
+	it("collects every non-null slot across groups", () => {
+		const groups = [makeGroup("A", ["s1", null]), makeGroup("B", [null, "s2"])];
+		expect(groupedSessionIds(groups)).toEqual(["s1", "s2"]);
+	});
+
+	it("returns empty for no groups or all-empty slots", () => {
+		expect(groupedSessionIds([])).toEqual([]);
+		expect(groupedSessionIds([makeGroup("A", [null, null])])).toEqual([]);
 	});
 });
 

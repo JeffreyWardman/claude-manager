@@ -73,8 +73,13 @@ pub fn get_custom_themes() -> Vec<serde_json::Value> {
 }
 
 #[tauri::command]
-pub fn get_sessions(config_dir: String, max_sessions: Option<usize>) -> Vec<ClaudeSession> {
-    get_all_sessions(&config_dir, max_sessions)
+pub fn get_sessions(
+    config_dir: String,
+    max_sessions: Option<usize>,
+    keep_ids: Option<Vec<String>>,
+) -> Vec<ClaudeSession> {
+    let keep_ids: HashSet<String> = keep_ids.unwrap_or_default().into_iter().collect();
+    get_all_sessions(&config_dir, max_sessions, &keep_ids)
 }
 
 #[tauri::command]

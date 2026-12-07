@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { StorageKeys, writeBool } from "../storage";
 import type { PaneGroup } from "../types";
@@ -97,9 +98,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions): void {
 			}
 			if (mod && e.key === "m") {
 				e.preventDefault();
-				import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
-					getCurrentWindow().minimize(),
-				);
+				getCurrentWindow().minimize();
 				return;
 			}
 			if (mod && e.key === "n") {

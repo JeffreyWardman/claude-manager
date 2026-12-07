@@ -91,6 +91,13 @@ Removes stale session IDs from group slots when the session list changes. Builds
 valid ID set from discovered sessions + pending PTY temp ID, then nulls slots with
 unknown IDs. Protects against archived/deleted sessions lingering in groups.
 
+Grouped sessions must never be pruned just for being offline or old. Two guards:
+- `useSessions` sends grouped IDs (read from storage for the requested profile) as
+  `keepIds`; the backend exempts them from the `maxSessions` cap. Without this, older
+  offline sessions fall off the list and get pruned.
+- `liveSessions` exempts grouped IDs from ignore/hide-stale/hide-old filters, else the
+  pane renders empty.
+
 ### Unread tracking (`App.tsx`)
 
 A session becomes "unread" when it transitions computing→waiting AND:

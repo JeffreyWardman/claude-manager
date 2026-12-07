@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConversationSearch } from "./components/ConversationSearch";
@@ -9,7 +10,7 @@ import { Settings } from "./components/Settings";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarResizer } from "./components/SidebarResizer";
 import { TerminalPane } from "./components/TerminalPane";
-import { pruneUnknownSlots, removeFromGroup, SLOT_COUNTS } from "./groupOps";
+import { groupedSessionIds, pruneUnknownSlots, removeFromGroup, SLOT_COUNTS } from "./groupOps";
 import { useDockBadge } from "./hooks/useDockBadge";
 import { useGroupActions } from "./hooks/useGroupActions";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
@@ -147,24 +148,21 @@ function AppInner() {
 	);
 
 	// Override session status based on local PTY state and filter ignored sessions.
-	// Sessions opened via conversation search bypass all filters via forceShowSessionIds.
+	// Sessions opened via conversation search, and sessions placed in a group,
+	// bypass all filters — a filtered-out grouped session would render as an empty pane.
 	const liveSessions = useMemo(() => {
+		const grouped = new Set(groupedSessionIds(groups));
+		const bypass = (id: string) => forceShowSessionIds.has(id) || grouped.has(id);
 		const discovered = sessions
 			.map((s) =>
 				(activityMap.has(s.session_id) || alivePtys.has(s.session_id)) && s.status === "offline"
 					? { ...s, status: "active" as const }
 					: s,
 			)
-			.filter((s) => forceShowSessionIds.has(s.session_id) || !isSessionIgnored(s, ignorePatterns))
+			.filter((s) => bypass(s.session_id) || !isSessionIgnored(s, ignorePatterns))
+			.filter((s) => bypass(s.session_id) || !(hideStaleEnabled && isSessionStale(s, hideStaleMin)))
 			.filter(
-				(s) =>
-					forceShowSessionIds.has(s.session_id) ||
-					!(hideStaleEnabled && isSessionStale(s, hideStaleMin)),
-			)
-			.filter(
-				(s) =>
-					forceShowSessionIds.has(s.session_id) ||
-					!(hideOldEnabled && isSessionOlderThan(s, hideOldDays)),
+				(s) => bypass(s.session_id) || !(hideOldEnabled && isSessionOlderThan(s, hideOldDays)),
 			);
 		return discovered;
 	}, [
@@ -177,6 +175,7 @@ function AppInner() {
 		hideOldEnabled,
 		hideOldDays,
 		forceShowSessionIds,
+		groups,
 	]);
 
 	const [activeGroupId, setActiveGroupId] = useState<string | null>(() =>
@@ -377,19 +376,14 @@ function AppInner() {
 	useEffect(() => {
 		let cancelled = false;
 		let unlisten: (() => void) | null = null;
-		import("@tauri-apps/api/event").then(({ listen }) => {
+		listen("global-new-session", () => {
+			setNewSessionOpen(true);
+		}).then((fn) => {
 			if (cancelled) {
-				return;
+				fn();
+			} else {
+				unlisten = fn;
 			}
-			listen("global-new-session", () => {
-				setNewSessionOpen(true);
-			}).then((fn) => {
-				if (cancelled) {
-					fn();
-				} else {
-					unlisten = fn;
-				}
-			});
 		});
 		return () => {
 			cancelled = true;

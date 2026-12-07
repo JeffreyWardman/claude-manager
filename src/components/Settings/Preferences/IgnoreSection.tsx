@@ -77,7 +77,7 @@ export function IgnoreSection({
 
 			<FilterRow
 				label="Max sessions"
-				tooltip="Cap the total number of sessions shown. Active sessions are always retained; offline sessions fill the remaining slots, newest first. Default 50."
+				tooltip="Cap the total number of sessions shown. Active and grouped sessions are always retained; other offline sessions fill the remaining slots, newest first. Default 50."
 			>
 				<span style={{ visibility: "hidden" }}>
 					<input type="checkbox" aria-hidden="true" tabIndex={-1} />

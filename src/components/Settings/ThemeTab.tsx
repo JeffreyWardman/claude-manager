@@ -15,7 +15,7 @@ export function ThemeTab({ theme, allThemes, setThemeId, previewTheme, clearPrev
 	const [search, setSearch] = useState("");
 	const filtered = allThemes.filter((t) => !search || fuzzyMatch(t.name, search.toLowerCase()));
 	return (
-		<div style={{ flex: 1, overflowY: "auto" }}>
+		<div style={{ flex: 1, overflowY: "auto", paddingRight: 12 }}>
 			<div
 				style={{
 					display: "flex",

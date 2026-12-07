@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { groupedSessionIds } from "../groupOps";
+import { loadGroups } from "../storage";
 import type { ClaudeSession } from "../types";
 
 const POLL_INTERVAL = 3000;
@@ -30,6 +32,11 @@ export function useSessions(configDir: string, maxSessions: number): UseSessions
 			const result = await invoke<ClaudeSession[]>("get_sessions", {
 				configDir: issuedAgainst,
 				maxSessions,
+				// Grouped sessions are exempt from the backend cap — otherwise
+				// older offline ones fall off the list and the group prune in
+				// App.tsx drops them. Read from storage (not App state) so the
+				// ids always match the profile this request is issued against.
+				keepIds: groupedSessionIds(loadGroups(issuedAgainst)),
 			});
 			if (issuedAgainst !== latestConfigDirRef.current) {
 				// Profile switched while we were awaiting — drop the result.

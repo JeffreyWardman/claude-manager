@@ -356,7 +356,11 @@ fn mark_active(
 }
 
 #[must_use]
-pub fn get_all_sessions(config_dir: &str, max_sessions: Option<usize>) -> Vec<ClaudeSession> {
+pub fn get_all_sessions(
+    config_dir: &str,
+    max_sessions: Option<usize>,
+    keep_ids: &HashSet<String>,
+) -> Vec<ClaudeSession> {
     let max_total_sessions = max_sessions.unwrap_or(DEFAULT_MAX_SESSIONS);
     let config_path = PathBuf::from(config_dir);
     let metadata = crate::metadata::load();
@@ -368,14 +372,18 @@ pub fn get_all_sessions(config_dir: &str, max_sessions: Option<usize>) -> Vec<Cl
     // Sort newest first so the cwd-fallback `mark_active` keeps the most-recent
     // session in a cwd when multiple offline sessions share it.
     candidates.sort_by_key(|c| std::cmp::Reverse(c.0));
-    let (active_sessions, mut offline_sessions) = mark_active(candidates, &pid_scan);
+    let (active_sessions, offline_sessions) = mark_active(candidates, &pid_scan);
 
-    // Cap total sessions (active + offline). Active sessions are always retained;
-    // offline sessions fill remaining slots up to the cap.
-    let offline_budget = max_total_sessions.saturating_sub(active_sessions.len());
-    offline_sessions.truncate(offline_budget);
+    // Cap total sessions (active + offline). Active sessions and `keep_ids`
+    // (sessions placed in pane groups) are always retained; other offline
+    // sessions fill the remaining slots up to the cap, newest first.
+    let (kept, mut others): (Vec<_>, Vec<_>) = offline_sessions
+        .into_iter()
+        .partition(|s| keep_ids.contains(&s.session_id));
+    others.truncate(max_total_sessions.saturating_sub(active_sessions.len() + kept.len()));
     let mut sessions = active_sessions;
-    sessions.extend(offline_sessions);
+    sessions.extend(kept);
+    sessions.extend(others);
 
     // Final sort: active first, then offline, newest first within each group.
     sessions.sort_by(|a, b| {
@@ -512,7 +520,7 @@ mod tests {
     #[test]
     fn get_all_sessions_returns_empty_for_missing_dir() {
         let tmp = tempfile::TempDir::new().unwrap();
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert!(sessions.is_empty());
     }
 
@@ -533,7 +541,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), Some(10));
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), Some(10), &HashSet::new());
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].session_id, sid);
         assert_eq!(sessions[0].cwd, "/home/x");
@@ -561,10 +569,39 @@ mod tests {
             let sid = format!("{:>8}-aaaa-aaaa-aaaa-aaaaaaaaaaaa", i.to_string().repeat(8));
             make_jsonl(&sid[..36], 2020 + i);
         }
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), Some(2));
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), Some(2), &HashSet::new());
         assert_eq!(sessions.len(), 2);
         // newest first
         assert!(sessions[0].started_at >= sessions[1].started_at);
+    }
+
+    #[test]
+    fn get_all_sessions_retains_kept_ids_beyond_cap() {
+        // Sessions placed in pane groups must survive the cap, otherwise the
+        // group-prune effect in App.tsx drops them once newer sessions push
+        // them past `max_sessions`.
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = tmp.path().join("projects").join("p");
+        std::fs::create_dir_all(&dir).unwrap();
+        let sids: Vec<String> = (0..5)
+            .map(|i| format!("{}-aaaa-aaaa-aaaa-aaaaaaaaaaaa", i.to_string().repeat(8)))
+            .collect();
+        for (i, sid) in sids.iter().enumerate() {
+            std::fs::write(
+                dir.join(format!("{sid}.jsonl")),
+                format!(
+                    r#"{{"sessionId":"{sid}","cwd":"/p","timestamp":"{}-01-01T00:00:00Z"}}"#,
+                    2020 + i,
+                ),
+            )
+            .unwrap();
+        }
+        // sids[0] is the oldest — first to fall off the cap.
+        let keep = HashSet::from([sids[0].clone()]);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), Some(2), &keep);
+        let ids: Vec<&str> = sessions.iter().map(|s| s.session_id.as_str()).collect();
+        // Kept session counts toward the cap; the newest fills the remainder.
+        assert_eq!(ids, vec![sids[4].as_str(), sids[0].as_str()]);
     }
 
     #[test]
@@ -573,7 +610,7 @@ mod tests {
         let dir = tmp.path().join("projects").join("p");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("readme.txt"), "ignore").unwrap();
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert!(sessions.is_empty());
     }
 
@@ -583,7 +620,7 @@ mod tests {
         let dir = tmp.path().join("projects").join("p");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("short.jsonl"), r#"{"sessionId":"x","cwd":"/p"}"#).unwrap();
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert!(sessions.is_empty());
     }
 
@@ -605,7 +642,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert_eq!(sessions.len(), 1);
     }
 
@@ -641,7 +678,7 @@ mod tests {
         let sid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
         write_jsonl(tmp.path(), "home-x", sid, "/home/x");
         write_pid_file(tmp.path(), std::process::id(), sid, "/home/x");
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].status, SessionStatus::Active);
         assert_eq!(sessions[0].pid, std::process::id());
@@ -656,7 +693,7 @@ mod tests {
         let sid_pid = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
         write_jsonl(tmp.path(), "home-x", sid_jsonl, "/home/x");
         write_pid_file(tmp.path(), std::process::id(), sid_pid, "/home/x");
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), Some(10));
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), Some(10), &HashSet::new());
         // The pid-only sid_pid session appears AND the jsonl sid_jsonl session is
         // marked active via cwd lookup
         assert!(sessions.iter().any(|s| s.status == SessionStatus::Active));
@@ -669,7 +706,7 @@ mod tests {
         write_jsonl(tmp.path(), "home-x", sid, "/home/x");
         // PID 4000000 doesn't exist (we tested earlier that is_pid_alive returns false)
         write_pid_file(tmp.path(), 4_000_000, sid, "/home/x");
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert_eq!(sessions[0].status, SessionStatus::Offline);
     }
 
@@ -678,7 +715,7 @@ mod tests {
         let tmp = tempfile::TempDir::new().unwrap();
         let sid_new = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
         write_pid_file(tmp.path(), std::process::id(), sid_new, "/newly/spawned");
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         // The pid-only session shows up as Active even without a JSONL
         assert!(sessions
             .iter()
@@ -691,7 +728,7 @@ mod tests {
         let sessions_dir = tmp.path().join("sessions");
         std::fs::create_dir_all(&sessions_dir).unwrap();
         std::fs::write(sessions_dir.join("readme.txt"), "ignore").unwrap();
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert!(sessions.is_empty());
     }
 
@@ -701,7 +738,7 @@ mod tests {
         let sessions_dir = tmp.path().join("sessions");
         std::fs::create_dir_all(&sessions_dir).unwrap();
         std::fs::write(sessions_dir.join("123.json"), "not json").unwrap();
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         assert!(sessions.is_empty());
     }
 
@@ -734,7 +771,7 @@ mod tests {
         .unwrap();
         // PID file points at neither sid_a nor sid_b, but matches cwd.
         write_pid_file(tmp.path(), std::process::id(), sid_pid, "/home/x");
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         let active: Vec<_> = sessions
             .iter()
             .filter(|s| s.status == SessionStatus::Active)
@@ -758,7 +795,7 @@ mod tests {
     fn get_all_sessions_uses_default_cap_when_none() {
         let tmp = tempfile::TempDir::new().unwrap();
         // Just verify the path doesn't crash with None
-        let _ = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let _ = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
     }
 
     #[test]
@@ -783,7 +820,7 @@ mod tests {
         .unwrap();
         // Alive pid file for a different sid in the same cwd (no JSONL yet).
         write_pid_file(tmp.path(), std::process::id(), sid_alive, "/home/x");
-        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None);
+        let sessions = get_all_sessions(tmp.path().to_str().unwrap(), None, &HashSet::new());
         let active: Vec<_> = sessions
             .iter()
             .filter(|s| s.status == SessionStatus::Active)

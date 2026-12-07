@@ -19,7 +19,7 @@ const HOTKEYS = [
 
 export function HotkeysTab() {
 	return (
-		<div style={{ flex: 1, overflowY: "auto" }}>
+		<div style={{ flex: 1, overflowY: "auto", paddingRight: 12 }}>
 			{HOTKEYS.map(({ keys, desc }) => (
 				<div
 					key={keys}

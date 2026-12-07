@@ -126,6 +126,11 @@ export function removeFromGroup(groups: PaneGroup[], sessionId: string): PaneGro
 		.filter((g) => g.slots.some((s) => s !== null));
 }
 
+/** Every session id placed in a group slot, in group/slot order. */
+export function groupedSessionIds(groups: PaneGroup[]): string[] {
+	return groups.flatMap((g) => g.slots.filter((s): s is string => s !== null));
+}
+
 /**
  * Null out any slot whose session id is not in `validIds`. Used to scrub
  * archived/deleted sessions out of groups when the session list updates.
